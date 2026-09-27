@@ -1,56 +1,58 @@
-import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { createServerFn } from '@tanstack/react-start'
-import { prisma } from '#/db'
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { prisma } from "#/db";
 
 const getTodos = createServerFn({
-  method: 'GET',
-}).handler(async () => {
-  return await prisma.todo.findMany({
-    orderBy: { createdAt: 'desc' },
-  })
-})
+  method: "GET",
+}).handler(
+  async () =>
+    await prisma.todo.findMany({
+      orderBy: { createdAt: "desc" },
+    }),
+);
 
 const createTodo = createServerFn({
-  method: 'POST',
+  method: "POST",
 })
   .validator((data: { title: string }) => data)
-  .handler(async ({ data }) => {
-    return await prisma.todo.create({
-      data,
-    })
-  })
+  .handler(
+    async ({ data }) =>
+      await prisma.todo.create({
+        data,
+      }),
+  );
 
-export const Route = createFileRoute('/demo/prisma')({
+export const Route = createFileRoute("/demo/prisma")({
   component: DemoPrisma,
   loader: async () => await getTodos(),
-})
+});
 
 function DemoPrisma() {
-  const router = useRouter()
-  const todos = Route.useLoaderData()
+  const router = useRouter();
+  const todos = Route.useLoaderData();
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const form = e.currentTarget
-    const title = new FormData(form).get('title')
+    e.preventDefault();
+    const form = e.currentTarget;
+    const title = new FormData(form).get("title");
 
-    if (typeof title !== 'string' || !title) return
+    if (typeof title !== "string" || !title) return;
 
     try {
-      await createTodo({ data: { title } })
-      router.invalidate()
-      form.reset()
+      await createTodo({ data: { title } });
+      router.invalidate();
+      form.reset();
     } catch (error) {
-      console.error('Failed to create todo:', error)
+      console.error("Failed to create todo:", error);
     }
-  }
+  };
 
   return (
     <main className="demo-page demo-center">
       <section className="demo-panel w-full max-w-2xl">
         <header className="mb-8 flex items-center gap-4">
           <span className="demo-card flex h-14 w-14 items-center justify-center p-3">
-            <img src="/prisma.svg" alt="Prisma Logo" className="h-8 w-8" />
+            <img alt="Prisma Logo" className="h-8 w-8" src="/prisma.svg" />
           </span>
           <div>
             <p className="island-kicker mb-2">Database</p>
@@ -62,7 +64,7 @@ function DemoPrisma() {
 
         <ul className="space-y-3 mb-6">
           {todos.map((todo) => (
-            <li key={todo.id} className="demo-list-item">
+            <li className="demo-list-item" key={todo.id}>
               <div className="flex items-center justify-between">
                 <span className="font-medium">{todo.title}</span>
                 <span className="demo-muted text-xs">#{todo.id}</span>
@@ -77,16 +79,16 @@ function DemoPrisma() {
         </ul>
 
         <form
-          onSubmit={handleSubmit}
           className="flex flex-col gap-2 sm:flex-row"
+          onSubmit={handleSubmit}
         >
           <input
-            type="text"
+            className="demo-input min-w-0 flex-1"
             name="title"
             placeholder="Add a new todo..."
-            className="demo-input min-w-0 flex-1"
+            type="text"
           />
-          <button type="submit" className="demo-button whitespace-nowrap">
+          <button className="demo-button whitespace-nowrap" type="submit">
             Add Todo
           </button>
         </form>
@@ -116,5 +118,5 @@ function DemoPrisma() {
         </div>
       </section>
     </main>
-  )
+  );
 }

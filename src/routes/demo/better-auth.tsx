@@ -1,26 +1,26 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
-import { authClient } from '#/lib/auth-client'
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { authClient } from "#/lib/auth-client";
 
-export const Route = createFileRoute('/demo/better-auth')({
+export const Route = createFileRoute("/demo/better-auth")({
   component: BetterAuthDemo,
-})
+});
 
 function BetterAuthDemo() {
-  const { data: session, isPending } = authClient.useSession()
-  const [isSignUp, setIsSignUp] = useState(false)
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [name, setName] = useState('')
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
+  const { data: session, isPending } = authClient.useSession();
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   if (isPending) {
     return (
       <main className="demo-page demo-center">
         <div className="h-5 w-5 animate-spin rounded-full border-2 border-neutral-200 border-t-neutral-900 dark:border-neutral-800 dark:border-t-neutral-100" />
       </main>
-    )
+    );
   }
 
   if (session?.user) {
@@ -37,11 +37,11 @@ function BetterAuthDemo() {
 
           <div className="flex items-center gap-3">
             {session.user.image ? (
-              <img src={session.user.image} alt="" className="h-10 w-10" />
+              <img alt="" className="h-10 w-10" src={session.user.image} />
             ) : (
               <div className="h-10 w-10 bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center">
                 <span className="text-sm font-medium text-neutral-600 dark:text-neutral-400">
-                  {session.user.name?.charAt(0).toUpperCase() || 'U'}
+                  {session.user.name?.charAt(0).toUpperCase() || "U"}
                 </span>
               </div>
             )}
@@ -56,21 +56,21 @@ function BetterAuthDemo() {
           </div>
 
           <button
-            onClick={() => {
-              void authClient.signOut()
-            }}
             className="demo-button demo-button-secondary w-full"
+            onClick={() => {
+              void authClient.signOut();
+            }}
           >
             Sign out
           </button>
 
           <p className="demo-muted text-center text-xs">
-            Built with{' '}
+            Built with{" "}
             <a
-              href="https://better-auth.com"
-              target="_blank"
-              rel="noopener noreferrer"
               className="font-medium"
+              href="https://better-auth.com"
+              rel="noopener noreferrer"
+              target="_blank"
             >
               BETTER-AUTH
             </a>
@@ -78,13 +78,13 @@ function BetterAuthDemo() {
           </p>
         </section>
       </main>
-    )
+    );
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError('')
-    setLoading(true)
+    e.preventDefault();
+    setError("");
+    setLoading(true);
 
     try {
       if (isSignUp) {
@@ -92,88 +92,88 @@ function BetterAuthDemo() {
           email,
           password,
           name,
-        })
+        });
         if (result.error) {
-          setError(result.error.message || 'Sign up failed')
+          setError(result.error.message || "Sign up failed");
         }
       } else {
         const result = await authClient.signIn.email({
           email,
           password,
-        })
+        });
         if (result.error) {
-          setError(result.error.message || 'Sign in failed')
+          setError(result.error.message || "Sign in failed");
         }
       }
     } catch (err) {
-      setError('An unexpected error occurred')
+      setError("An unexpected error occurred");
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
 
   return (
     <main className="demo-page demo-center">
       <section className="demo-panel w-full max-w-md">
         <p className="island-kicker mb-2">Better Auth</p>
         <h1 className="demo-title">
-          {isSignUp ? 'Create an account' : 'Sign in'}
+          {isSignUp ? "Create an account" : "Sign in"}
         </h1>
         <p className="demo-muted mt-2 mb-6 text-sm">
           {isSignUp
-            ? 'Enter your information to create an account'
-            : 'Enter your email below to login to your account'}
+            ? "Enter your information to create an account"
+            : "Enter your email below to login to your account"}
         </p>
 
-        <form onSubmit={handleSubmit} className="grid gap-4">
+        <form className="grid gap-4" onSubmit={handleSubmit}>
           {isSignUp && (
             <div className="grid gap-2">
               <label
-                htmlFor="name"
                 className="text-sm font-medium leading-none"
+                htmlFor="name"
               >
                 Name
               </label>
               <input
+                className="demo-input"
                 id="name"
+                onChange={(e) => setName(e.target.value)}
+                required
                 type="text"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="demo-input"
-                required
               />
             </div>
           )}
 
           <div className="grid gap-2">
-            <label htmlFor="email" className="text-sm font-medium leading-none">
+            <label className="text-sm font-medium leading-none" htmlFor="email">
               Email
             </label>
             <input
+              className="demo-input"
               id="email"
+              onChange={(e) => setEmail(e.target.value)}
+              required
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="demo-input"
-              required
             />
           </div>
 
           <div className="grid gap-2">
             <label
-              htmlFor="password"
               className="text-sm font-medium leading-none"
+              htmlFor="password"
             >
               Password
             </label>
             <input
+              className="demo-input"
               id="password"
+              minLength={8}
+              onChange={(e) => setPassword(e.target.value)}
+              required
               type="password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="demo-input"
-              required
-              minLength={8}
             />
           </div>
 
@@ -184,9 +184,9 @@ function BetterAuthDemo() {
           )}
 
           <button
-            type="submit"
-            disabled={loading}
             className="demo-button w-full"
+            disabled={loading}
+            type="submit"
           >
             {loading ? (
               <span className="flex items-center justify-center gap-2">
@@ -194,35 +194,35 @@ function BetterAuthDemo() {
                 <span>Please wait</span>
               </span>
             ) : isSignUp ? (
-              'Create account'
+              "Create account"
             ) : (
-              'Sign in'
+              "Sign in"
             )}
           </button>
         </form>
 
         <div className="mt-4 text-center">
           <button
-            type="button"
-            onClick={() => {
-              setIsSignUp(!isSignUp)
-              setError('')
-            }}
             className="demo-muted text-sm transition-colors hover:text-[var(--sea-ink)]"
+            onClick={() => {
+              setIsSignUp(!isSignUp);
+              setError("");
+            }}
+            type="button"
           >
             {isSignUp
-              ? 'Already have an account? Sign in'
+              ? "Already have an account? Sign in"
               : "Don't have an account? Sign up"}
           </button>
         </div>
 
         <p className="demo-muted mt-6 text-center text-xs">
-          Built with{' '}
+          Built with{" "}
           <a
-            href="https://better-auth.com"
-            target="_blank"
-            rel="noopener noreferrer"
             className="font-medium"
+            href="https://better-auth.com"
+            rel="noopener noreferrer"
+            target="_blank"
           >
             BETTER-AUTH
           </a>
@@ -230,5 +230,5 @@ function BetterAuthDemo() {
         </p>
       </section>
     </main>
-  )
+  );
 }
