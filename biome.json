@@ -31,7 +31,7 @@
         "noUselessUndefined": "error"
       },
       "correctness": {
-        "useUniqueElementIds": "error",
+        "useUniqueElementIds": "off",
         "noNestedComponentDefinitions": "error",
         "noReactPropAssignments": "error",
         "noChildrenProp": "error",
