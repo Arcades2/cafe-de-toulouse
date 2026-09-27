@@ -1,43 +1,58 @@
-# Variables
-BUN_IMAGE = oven/bun:1-alpine
-NODE_IMAGE = node:22
-PROJECT_NAME = vite-react-ts-starter
+PROJECT_NAME = cdt
+STUDIO_PID_FILE = .prisma-studio.pid
 
-# Règles
-.PHONY: init add add-dev run down lint tsc lint-fix test ci shadcn-add radix-ui-migrate
+.PHONY: install run down shell check format lint build db-generate db-push db-migrate db-seed
 
-init:
-	@echo "Installing bun packages..."
-	docker run --rm -v "$$(pwd):/app" --workdir="/app" $(BUN_IMAGE) bun i
-
-bun-shell:
-	@echo "Opening bun container shell..."
-	docker compose exec bun sh
+install:
+	@echo "Installing npm packages..."
+	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) run --rm app npm ci
 
 run: down
 	@echo "Starting services..."
 	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) up -d --remove-orphans
+	@echo "Starting Prisma Studio..."
+	@npm run db:studio -- --port 5555 --browser none > /tmp/cdt-prisma-studio.log 2>&1 & echo $$! > $(STUDIO_PID_FILE)
 
 down:
 	@echo "Stopping services..."
 	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) down
+	@if [ -f $(STUDIO_PID_FILE) ]; then \
+		kill $$(cat $(STUDIO_PID_FILE)) 2>/dev/null || true; \
+		rm -f $(STUDIO_PID_FILE); \
+	fi
+
+shell:
+	@echo "Opening app container shell..."
+	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) exec app sh
 
 check:
+	@echo "Running checks..."
+	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) run --rm app npm run check
+
+format:
+	@echo "Formatting..."
+	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) run --rm app npm run format
+
+lint:
 	@echo "Running linter..."
-	docker run --rm -v "$$(pwd):/app" --workdir="/app" $(NODE_IMAGE) npm run check
+	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) run --rm app npm run lint
 
-tsc:
-	@echo "Running Typescript..."
-	docker run --rm -v "$$(pwd):/app" --workdir="/app" $(NODE_IMAGE) npm run tsc
+build:
+	@echo "Building application..."
+	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) run --rm app npm run build
 
-check-fix:
-	@echo "Running linter..."
-	docker run --rm -v "$$(pwd):/app" --workdir="/app" $(NODE_IMAGE) npm run check:fix
+db-generate:
+	@echo "Generating Prisma client..."
+	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) run --rm app npm run db:generate
 
-test:
-	@echo "Running tests..."
-	docker run --rm -v "$$(pwd):/app" --workdir="/app" $(NODE_IMAGE) npm run test
+db-push:
+	@echo "Pushing database schema..."
+	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) run --rm app npm run db:push
 
-ci:
-	@echo "Running tests..."
-	./bin/act
+db-migrate:
+	@echo "Running Prisma migrations..."
+	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) run --rm app npm run db:migrate
+
+db-seed:
+	@echo "Seeding database..."
+	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) run --rm app npm run db:seed
