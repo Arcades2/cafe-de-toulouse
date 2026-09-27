@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { Slider as SliderPrimitive } from "radix-ui";
-import * as React from "react";
+import type * as React from "react";
 
 function Slider({
   className,
@@ -12,15 +12,15 @@ function Slider({
   max = 100,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root>) {
-  const _values = React.useMemo(
-    () =>
-      Array.isArray(value)
-        ? value
-        : Array.isArray(defaultValue)
-          ? defaultValue
-          : [min, max],
-    [value, defaultValue, min, max],
-  );
+  let _values: Array<number>;
+
+  if (Array.isArray(value)) {
+    _values = value;
+  } else if (Array.isArray(defaultValue)) {
+    _values = defaultValue;
+  } else {
+    _values = [min, max];
+  }
 
   return (
     <SliderPrimitive.Root
@@ -52,6 +52,7 @@ function Slider({
         <SliderPrimitive.Thumb
           className="block size-4 shrink-0 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
           data-slot="slider-thumb"
+          // biome-ignore lint/suspicious/noArrayIndexKey: This is a static list of thumbs, so using the index as a key is acceptable.
           key={index}
         />
       ))}

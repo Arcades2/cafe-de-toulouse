@@ -17,6 +17,7 @@ function getInitialMode(): ThemeMode {
 
 function applyThemeMode(mode: ThemeMode) {
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  // biome-ignore lint/style/noNestedTernary : this is a simple ternary for theme resolution, and it's clear enough in this context.
   const resolved = mode === "auto" ? (prefersDark ? "dark" : "light") : mode;
 
   document.documentElement.classList.remove("light", "dark");
@@ -56,6 +57,7 @@ export default function ThemeToggle() {
 
   function toggleMode() {
     const nextMode: ThemeMode =
+      // biome-ignore lint/style/noNestedTernary : this is a simple ternary for theme resolution, and it's clear enough in this context.
       mode === "light" ? "dark" : mode === "dark" ? "auto" : "light";
     setMode(nextMode);
     applyThemeMode(nextMode);
@@ -75,6 +77,7 @@ export default function ThemeToggle() {
       title={label}
       type="button"
     >
+      {/* biome-ignore lint/style/noNestedTernary : this is a simple ternary for theme resolution, and it's clear enough in this context. */}
       {mode === "auto" ? "Auto" : mode === "dark" ? "Dark" : "Light"}
     </button>
   );

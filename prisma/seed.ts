@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noConsole: This is a seed script, so console logging is acceptable.
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { getDatabaseUrl } from "../src/database-url.js";

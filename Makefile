@@ -1,7 +1,7 @@
 PROJECT_NAME = cdt
 STUDIO_PID_FILE = .prisma-studio.pid
 
-.PHONY: install run down shell check format lint build db-generate db-push db-migrate db-seed
+.PHONY: install run down shell check format lint build typecheck db-generate db-push db-migrate db-seed
 
 install:
 	@echo "Installing npm packages..."
@@ -56,3 +56,7 @@ db-migrate:
 db-seed:
 	@echo "Seeding database..."
 	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) run --rm app npm run db:seed
+
+typecheck:
+	@echo "Checking TypeScript..."
+	npx tsc --noEmit

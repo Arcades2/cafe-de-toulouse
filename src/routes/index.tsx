@@ -52,11 +52,10 @@ function App() {
             "Tailwind Native",
             "Design quickly with utility-first styling and reusable tokens.",
           ],
-        ].map(([title, desc], index) => (
+        ].map(([title, desc]) => (
           <article
             className="island-shell feature-card rise-in rounded-2xl p-5"
             key={title}
-            style={{ animationDelay: `${index * 90 + 80}ms` }}
           >
             <h2 className="mb-2 text-base font-semibold text-[var(--sea-ink)]">
               {title}

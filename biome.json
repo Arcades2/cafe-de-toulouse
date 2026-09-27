@@ -51,7 +51,7 @@
         "useDestructuring": "error",
         "useExhaustiveSwitchCases": "error",
         "useFind": "error",
-        "noJsxPropsBind": "error",
+        "noJsxPropsBind": "off",
         "noDuplicatedSpreadProps": "error"
       },
       "performance": {
