@@ -7,7 +7,7 @@ import { Label } from "#/components/ui/label";
 import { getSession } from "#/lib/auth.functions";
 import { authClient } from "#/lib/auth-client";
 
-export const Route = createFileRoute("/login")({
+export const Route = createFileRoute("/_public/login")({
   beforeLoad: async () => {
     const session = await getSession();
 
@@ -28,6 +28,8 @@ function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const navigate = useNavigate();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -40,6 +42,8 @@ function LoginPage() {
       });
       if (result.error) {
         setError(result.error.message || "Sign in failed");
+      } else {
+        void navigate({ to: "/admin" });
       }
     } catch {
       setError("An unexpected error occurred");
