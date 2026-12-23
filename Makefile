@@ -1,43 +1,68 @@
-# Variables
-BUN_IMAGE = oven/bun:1-alpine
-NODE_IMAGE = node:22
-PROJECT_NAME = vite-react-ts-starter
+# Every target wraps docker compose, so the host needs only Docker, make and
+# git, and CI calls the same targets. A target that runs project code calls
+# one package.json script; install, dev, down and shell drive pnpm or compose.
+# rulesets is the exception: it runs on the host and needs gh, logged in.
+COMPOSE = docker compose
+# CI passes through when set, so tools see they run on GitHub Actions.
+RUN = $(COMPOSE) run --rm --no-deps -e CI app
+# The same, with the db service started and healthy first.
+RUN_DB = $(COMPOSE) run --rm -e CI app
 
-# Règles
-.PHONY: init add add-dev run down lint tsc lint-fix test ci shadcn-add radix-ui-migrate
+.PHONY: install dev down shell build lint format typecheck test test-unit test-e2e db-generate db-migrate db-seed reset rulesets
 
-init:
-	@echo "Installing bun packages..."
-	docker run --rm -v "$$(pwd):/app" --workdir="/app" $(BUN_IMAGE) bun i
+install:
+	$(RUN) pnpm install --frozen-lockfile
 
-bun-shell:
-	@echo "Opening bun container shell..."
-	docker compose exec bun sh
-
-run: down
-	@echo "Starting services..."
-	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) up -d --remove-orphans
+dev: install
+	$(COMPOSE) up --remove-orphans
 
 down:
-	@echo "Stopping services..."
-	docker compose --file './docker-compose.yml' --project-name $(PROJECT_NAME) down
+	$(COMPOSE) --profile '*' down
 
-check:
-	@echo "Running linter..."
-	docker run --rm -v "$$(pwd):/app" --workdir="/app" $(NODE_IMAGE) npm run check
+shell:
+	$(RUN) bash
 
-tsc:
-	@echo "Running Typescript..."
-	docker run --rm -v "$$(pwd):/app" --workdir="/app" $(NODE_IMAGE) npm run tsc
+build:
+	$(RUN) pnpm build
 
-check-fix:
-	@echo "Running linter..."
-	docker run --rm -v "$$(pwd):/app" --workdir="/app" $(NODE_IMAGE) npm run check:fix
+lint:
+	$(RUN) pnpm lint
 
+format:
+	$(RUN) pnpm format
+
+typecheck:
+	$(RUN) pnpm typecheck
+
+# Unit and integration tests; integration tests run on the db service.
 test:
-	@echo "Running tests..."
-	docker run --rm -v "$$(pwd):/app" --workdir="/app" $(NODE_IMAGE) npm run test
+	$(RUN_DB) pnpm test
 
-ci:
-	@echo "Running tests..."
-	./bin/act
+test-unit:
+	$(RUN) pnpm test:unit
+
+# Builds for production, serves the build on its own database and drives the
+# browsers of the playwright service. Emails land in Mailpit.
+test-e2e:
+	$(COMPOSE) up --detach --wait playwright
+	$(RUN_DB) pnpm test:e2e
+
+# Regenerates better-auth's tables, then writes a migration for whatever the
+# schema changed. Never `drizzle-kit push`.
+db-generate:
+	$(RUN) pnpm db:generate
+
+db-migrate:
+	$(RUN_DB) pnpm db:migrate
+
+# Fills the local database with an admin (admin@example.com, "admin
+# password") and made-up users. Needs an empty database: `make reset` first.
+db-seed:
+	$(RUN_DB) pnpm db:seed
+
+# Drops the local database and replays every migration.
+reset:
+	$(RUN_DB) pnpm db:reset
+
+rulesets:
+	./scripts/rulesets.sh
