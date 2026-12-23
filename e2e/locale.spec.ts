@@ -12,6 +12,16 @@ test.describe("a French browser", () => {
   });
 });
 
+test.describe("a browser in a language the app lacks", () => {
+  test.use({ locale: "de-DE" });
+
+  test("gets the app in French", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  });
+});
+
 test("the language chosen in the header survives a reload", async ({
   page,
 }) => {
