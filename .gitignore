@@ -1,16 +1,11 @@
-node_modules
-.DS_Store
-dist
-dist-ssr
-*.local
+node_modules/
+dist/
+.netlify/
+.tanstack/
 .env
-.nitro
-.tanstack
-.wrangler
-.output
-.vinxi
-__unconfig*
-todos.json
-
-# Local Netlify folder
-.netlify
+.env.*
+!.env.example
+test-results/
+playwright-report/
+# Paraglide: the Vite plugin's compile cache.
+project.inlang/cache/
