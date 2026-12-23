@@ -168,7 +168,7 @@ netlify api deleteSiteDatabaseBranch \
 ## The dev seed fills an empty local database
 
 `make db-seed` creates an admin to sign in with (`admin@example.com`,
-`admin password`) through better-auth's API, which hashes the password
+`admin password`) through better-auth's API, which hashes the password,
 and made-up users from `drizzle-seed`, the same on every run. It needs an empty
 database (`make reset` first), and refuses any database outside compose.
 `scripts/db/seed.ts` loads `scripts/db/dev-data.ts` with Vite's module

@@ -1,5 +1,5 @@
 export const siteConfig = {
-  name: "cafe-de-toulouse",
+  name: "Café de Toulouse",
   timeZone: "Europe/Paris",
 };
 
