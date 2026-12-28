@@ -102,7 +102,7 @@ S'ajoute la saisie initiale des pages, environ 20 000 caractères, une seule foi
 
 Aucune mesure trouvée ne compare ces services sur du français vers l'anglais, encore moins sur des menus.
 
-- WMT25 : Gemini 2.5 Pro est dans le meilleur groupe pour 14 des 16 paires évaluées par des humains ; les services de traduction en ligne y sont anonymisés ([findings 2025](https://aclanthology.org/2025.wmt-1.22.pdf)). WMT26 : les trois meilleurs systèmes sont construits sur Gemini ([findings 2026](https://aclanthology.org/2026.wmt-main.48.pdf)). Aucune mention du français comme langue évaluée n'apparaît dans le texte de ces deux articles. Les gros LLM testés ne sont pas les petits modèles envisagés ici.
+- WMT25 : Gemini 2.5 Pro est dans le meilleur groupe pour 14 des 16 paires évaluées par des humains ; les services de traduction en ligne y sont anonymisés ([findings 2025](https://aclanthology.org/2025.wmt-1.22.pdf)). WMT26 : les trois meilleurs systèmes sont construits sur Gemini ([findings 2026](https://aclanthology.org/2026.wmt-main.48.pdf)). Le français n'apparaît dans aucun des classements par paire de langues de ces deux articles, seulement dans une test suite annexe de WMT25. Les gros LLM testés ne sont pas les petits modèles envisagés ici.
 - Claude Haiku 5.5 obtient en français 97,7 % de son score anglais sur Global-MMLU ([multilingual support](https://platform.claude.com/docs/en/build-with-claude/multilingual-support)). Ce test mesure des connaissances, pas la traduction.
 - **Inférence** : pour des textes courts et courants, toutes ces options donnent un brouillon utile. Un LLM devrait mieux traiter les plats et les titres, car il reçoit du contexte. Comme une personne relit tout, l'écart ne justifie pas de commencer par l'option payante.
 
