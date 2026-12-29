@@ -12,7 +12,9 @@ At OVHcloud, in the account kept for the café: a VPS-1 without commitment, on t
 latest stable Debian, with the daily backup option and your public SSH key. Then
 point the two subdomains (`PRODUCTION_URL` and `PREPRODUCTION_URL`, in the
 `settings.env` of `deploy/production/` and `deploy/preproduction/`) to its address:
-Caddy asks for their certificates at the first deploy of production.
+Caddy asks for their certificates at the first deploy of production. Publish an A
+record only, no AAAA: over IPv6 all visitors could reach the app with one address,
+and share its limit on sign-in attempts.
 
 ## First access
 
@@ -106,7 +108,9 @@ When a deploy fails, its last lines say why. Run it again with **Re-run failed
 jobs**. A warning `Not deployed` on a green run means a newer commit took its place.
 If only `remove-preproduction` failed, production is deployed: run that job again,
 unless another release is already in pre-production, which it would remove.
-After a warning on the merge of a release, remove pre-production by hand (below).
+Remove pre-production by hand (below) after a warning on the merge of a release, or
+when that merge's own deploy failed and a hotfix or a deploy by hand shipped the
+release instead.
 
 ## First admin
 
@@ -120,6 +124,22 @@ docker compose run --rm app node server/commands/create-admin.mjs <email> "<name
 
 It asks for the password twice, without showing it, and refuses an address that
 already has an account. The address counts as verified.
+
+## Images
+
+In `sudo -i`, `cd /srv/cafe/production`. To import a photo, copy it to the server
+with `scp`, then mount it; the app must be able to read it:
+
+```sh
+chmod 644 <photo>
+docker compose run --rm --volume <absolute path of the photo>:/tmp/image:ro app \
+  node server/commands/import-image.mjs /tmp/image  # prints its addresses
+docker compose run --rm app node server/commands/delete-image.mjs <id>
+docker compose run --rm app node server/commands/delete-orphaned-images.mjs
+```
+
+The last one deletes the folders of more than 24 hours that the database does not
+know: never run it before a dump is restored (below).
 
 ## Pre-production
 
@@ -163,7 +183,7 @@ tail -n 1 /srv/cafe/preproduction/history  # the commit, to note first
 /usr/local/lib/cafe/deploy.sh preproduction <full commit SHA of the release>
 ```
 
-**Remove it**, once the release is live: `deploy.sh remove preproduction` alone. It
+**Remove it**, once the release is in production: `deploy.sh remove preproduction` alone. It
 deletes its database, images and dumps, never production's. If it fails, run it again.
 
 ## Restore a dump
@@ -176,7 +196,7 @@ Then, in `sudo -i`, with no deploy under way:
 
 ```sh
 cd /srv/cafe/production
-docker compose stop app
+docker compose rm --stop --force app  # a stopped one would start again at boot
 docker compose exec -T db dropdb -U app --force app
 docker compose exec -T db createdb -U app app
 docker compose exec -T db pg_restore -U app -d app --exit-on-error < <file>
@@ -200,8 +220,24 @@ backup holds, which is still to be tried (#38).
 
 1. Order a server and prepare it (above). Fill the secrets from your password manager.
 2. Point the subdomain to it, then deploy the commit of `main` that ran.
-3. Copy the latest dump and `/srv/cafe/production/images/` from the old server or
-   its backup, keeping owners and dates (`rsync -a`, as root).
+3. Copy the latest dump and the images from the old server. Your key opens both, so
+   lend it to the old one (`ssh-add`, then `ssh -A`), and be root at each end through
+   `sudo`:
+
+   ```sh
+   ssh <your user>@<new address> sudo apt-get install --yes rsync
+   ssh -A <your user>@<old address>
+   sudo apt-get install --yes rsync
+   copy() {
+     sudo --preserve-env=SSH_AUTH_SOCK rsync --archive --numeric-ids \
+       --rsync-path="sudo rsync" "$1" "<your user>@<new address>:$1"
+   }
+   copy /srv/cafe/production/images/
+   copy /srv/cafe/production/dumps/<dump>
+   ```
+
+   Owners and dates are kept. The hard links to pre-production's images are not,
+   and need not be. From a backup: not written yet (#38).
 4. Restore the dump. Do not run `delete-orphaned-images` before.
 5. Check the site: sign in, look at a photo. In GitHub, change `DEPLOY_HOST`,
    `DEPLOY_HOST_KEY`, and `DEPLOY_SSH_KEY` if the key is new.
@@ -223,17 +259,47 @@ was written since.
 
 ## Move to a new major version of Postgres
 
-The data of a major version cannot be read by the next one, which starts on an
-empty database beside it, in the same volume. Not tried yet: try it in
-pre-production first.
+A new major version cannot read the data of the one before, and its image refuses to
+start beside it: a deploy that brings one fails and goes back, data untouched, unless
+the data was moved by hand first. The site is down during the move.
 
 1. Change the image in `docker-compose.yml`, `deploy/production/compose.yml` and
-   `deploy/preproduction/compose.yml`, in one PR.
-2. Just before its merge into `main`, stop the app and dump, in `sudo -i`:
-   `cd /srv/cafe/production && docker compose stop app && /usr/local/lib/cafe/nightly-dump.sh`.
-3. Merge. Once deployed, the site answers with an empty database: restore the dump
-   at once.
-4. Weeks later, delete the old version's folder of the volume `cafe-production_db-data`.
+   `deploy/preproduction/compose.yml`, in one PR, without a migration. A new release
+   tries it in pre-production; for one already there, remove pre-production first.
+2. Just before its merge into `main`, in `sudo -i`, put the old data aside (`18` is the
+   old version here) and start the new, empty Postgres:
+
+   ```sh
+   cd /srv/cafe/production
+   docker compose rm --stop --force app
+   /usr/local/lib/cafe/nightly-dump.sh
+   docker compose stop db
+   docker compose run --rm --no-deps --entrypoint mv db \
+     /var/lib/postgresql/18/docker /var/lib/postgresql/18/old
+   nano compose.yml  # the new image of `db`, as in the PR
+   docker compose up --detach --wait db
+   ```
+
+3. Restore the dump just taken (above): the site is back, on the new Postgres.
+4. Merge at once: until that deploy succeeds, a failed one cannot go back.
+5. Weeks later, delete `18/` in the volume `cafe-production_db-data`.
+
+To give up before the merge: stop `db`, move `<new version>/docker` aside and
+`18/old` back the same way, put the old image back, then `docker compose up --detach
+--wait`.
+
+## Remove old Postgres and Caddy images
+
+A deploy removes the app's old images only. In `sudo -i`:
+
+```sh
+docker image ls --digests postgres
+docker image ls --digests caddy
+docker image rm <image ID>
+```
+
+Docker refuses to remove one that a container uses. Never `docker image prune --all`:
+it would take the app's previous versions, kept to go back to.
 
 ## When something is wrong
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { join } from "node:path";
 import { after } from "node:test";
@@ -76,6 +76,8 @@ export async function createServer(
     request,
     findContainer,
     inspect,
+    describeApp,
+    readPostgresMajor,
     deployedImage: async (environment?: Environment) =>
       (await inspect("app", environment)).Config.Image,
     sql,
@@ -278,6 +280,17 @@ export async function createServer(
     return container;
   }
 
+  function describeApp(environment?: Environment) {
+    return docker(
+      ...["ps", "--all", "--format", "{{.State}}", "--filter"],
+      `name=^/${findContainer("app", environment)}$`,
+    );
+  }
+
+  function readPostgresMajor() {
+    return docker("exec", findContainer("db"), "printenv", "PG_MAJOR");
+  }
+
   function sql(query: string, environment?: Environment) {
     return docker(
       "exec",
@@ -310,6 +323,27 @@ const createPhoto = `
   sharp({ create: { width: 600, height: 400, channels: 3, background: "red" } })
     .png().toFile("/tmp/photo.png");
 `;
+
+export async function runRunbook(
+  { root, name }: Server,
+  section: string,
+  replacements: Record<string, string>,
+) {
+  const runbook = await readFile(join(repo, "docs/deployment.md"), "utf8");
+  const text = runbook.split("\n## ").find((part) => part.startsWith(section));
+  const [, commands] = /```sh\n([\s\S]*?)```/.exec(text ?? "") ?? [];
+  if (commands === undefined) {
+    throw new Error(`No commands in the runbook's section ${section}`);
+  }
+  let script = commands.replaceAll("/srv/cafe", root);
+  for (const [written, used] of Object.entries(replacements)) {
+    assert.ok(script.includes(written), `${written} is not in the runbook`);
+    script = script.replaceAll(written, used);
+  }
+  await execute("bash", ["-euc", script], {
+    env: { ...process.env, CAFE_ROOT: root, CAFE_NAME: name },
+  });
+}
 
 export const silent = [
   "node",
@@ -389,13 +423,14 @@ type Container = {
   Config: { Image: string; Env: Array<string>; Labels: Record<string, string> };
   State: { Running: boolean; StartedAt: string };
   HostConfig: {
+    RestartPolicy: { Name: string };
     Memory: number;
     PortBindings: Record<string, unknown>;
     LogConfig: { Type: string; Config: Record<string, string> };
   };
 };
 
-function readVariable(name: string): string {
+export function readVariable(name: string): string {
   const value = process.env[name];
   if (value === undefined) {
     throw new Error(`${name} is not set: run the tests with make test-deploy`);

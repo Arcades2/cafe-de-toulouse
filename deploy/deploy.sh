@@ -17,6 +17,7 @@ image=${CAFE_IMAGE:-ghcr.io/arcades2/cafe-de-toulouse}
 repository=${CAFE_REPOSITORY:-https://github.com/Arcades2/cafe-de-toulouse.git}
 health_timeout=${CAFE_HEALTH_TIMEOUT:-60}
 migration_timeout=${CAFE_MIGRATION_TIMEOUT:-600}
+download_timeout=${CAFE_DOWNLOAD_TIMEOUT:-600}
 
 kept_images=3
 kept_dumps=5
@@ -82,11 +83,11 @@ main() {
   stage_files
 
   step "Downloading the images"
-  compose "$staging/$environment" pull --quiet --policy missing
+  pull "$staging/$environment"
 
   if [ "$environment" = production ]; then
     stage_caddy
-    compose "$staging/caddy" pull --quiet --policy missing
+    pull "$staging/caddy"
     step "Checking Caddy's configuration"
     compose "$staging/caddy" run --rm --no-deps --quiet-pull -T caddy \
       caddy validate --config /etc/caddy/Caddyfile >/dev/null
@@ -115,6 +116,8 @@ main() {
     dump_database
 
     step "Migrating the database"
+    # Docker starts it again at boot, even stopped: never on a newer schema.
+    compose "$data" rm --force app >>"$log"
     [ -n "$earlier_dump" ] || echo "$dump" >"$unfinished_migration"
     is_migration_started=true
     migrate "$data"
@@ -232,7 +235,8 @@ go_back() {
 }
 
 # Whatever could still write to the database: a migration left alone by the
-# command that started it, then the app, which finishes its background tasks.
+# command that started it, then the app, which finishes its background tasks. A
+# new version that failed is removed, for Docker not to start it again at boot.
 stop_app() {
   local of_app containers
   of_app=(--filter "label=com.docker.compose.project=$name-$environment"
@@ -248,7 +252,11 @@ stop_app() {
   fi
   xargs --no-run-if-empty docker stop <<<"$containers" >>"$log" 2>&1
   containers=$(docker ps --quiet "${of_app[@]}" 2>>"$log") || return 1
-  [ -z "$containers" ]
+  [ -z "$containers" ] || return 1
+  if $is_new_version_started; then
+    containers=$(docker ps --all --quiet "${of_app[@]}" 2>>"$log") || return 1
+    xargs --no-run-if-empty docker rm <<<"$containers" >>"$log" 2>&1
+  fi
 }
 
 # The dump is restored beside the database, which it replaces at once and only
@@ -293,9 +301,11 @@ wait_for_turn() {
 check_commit() {
   local repo="$root/repo.git"
   git init --quiet --bare "$repo"
-  interruptible git -C "$repo" -c gc.auto=0 -c maintenance.auto=false fetch --quiet --no-tags \
+  interruptible timeout --kill-after 10 "$download_timeout" \
+    git -C "$repo" -c gc.auto=0 -c maintenance.auto=false fetch --quiet --no-tags \
     --prune "$repository" +refs/heads/main:refs/heads/main \
-    '+refs/heads/release/*:refs/heads/release/*'
+    '+refs/heads/release/*:refs/heads/release/*' ||
+    fail "could not fetch the repo ($download_timeout s at most)"
   if [ "$environment" = production ]; then
     git -C "$repo" merge-base --is-ancestor "$commit" refs/heads/main 2>/dev/null ||
       refuse "$commit is not on main"
@@ -498,6 +508,11 @@ interruptible() {
   setsid "$@" <&0 &
   wait "$!" || status=$?
   return "$status"
+}
+
+pull() {
+  time_limit=$download_timeout compose "$1" pull --quiet --policy missing ||
+    fail "could not download the images ($download_timeout s at most)"
 }
 
 stop_child() {

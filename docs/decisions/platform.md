@@ -60,9 +60,12 @@ Why the code does what its names cannot say, by file.
   read from the working directory, `/app` in the image. `--pending` exits with
   20, so that a failure (1) is never taken for an answer. It logs through `log`,
   which blanks the values Postgres quotes in an error.
-- `scripts/commands/import-image.ts`: a refusal is an answer, shown as its
-  translated message on stderr; anything else is logged. It ends with
-  `process.exit`, since the pool's connection would hold it for 10 s.
+- `src/platform/command.server.ts`: a refusal is an answer to whoever runs the
+  command, not an error to report. It ends with `process.exit`, since the pool's
+  connection would hold the command for 10 s, but only once the background tasks
+  settle: the report to Sentry is one of them.
+- `scripts/commands/import-image.ts`: an `AppError` is a refusal, shown as its
+  translated message.
 - `scripts/commands/delete-image.ts`: a failed `afterCommit` effect is only
   logged, so the command looks at the disk before it says the image is deleted:
   files left behind are still served. `delete-orphaned-images` removes them

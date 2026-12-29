@@ -56,7 +56,7 @@ Why the code does what its names cannot say, by file.
   existing account, found by its address, signs in.
 - `baseURL` is where the links of auth emails point. Locally there is no
   `SITE_URL`: the dev server (3000) and the e2e server (4173) both answer on
-  localhost, and a call outside any request (the dev seed) falls back to the
+  localhost, and a call outside any request (the `seed` command) falls back to the
   dev server.
 - A password reset signs the user out everywhere, like a change from the
   profile; the session cookie cache keeps their devices signed in for up to
