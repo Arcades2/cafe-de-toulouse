@@ -14,6 +14,19 @@ Why the code does what its names cannot say, by file.
     changes, and going back to one must not depend on the registry.
   - It writes the `.env` rather than pass `--env-file`, so that a plain
     `docker compose` in the directory does the right thing.
+  - The dump is restored into a second database, which then takes the name of the
+    first in one transaction: a damaged dump costs nothing, and no table of the
+    failed migration is left. This needs room for the database twice.
+  - The restore does not depend on what the migration did: comparing the list of
+    migrations would miss one that committed, then failed.
+  - `healthy/` is written once a version is healthy, rather than read back from
+    git: the secrets may be what broke the deploy, and a deploy that was killed
+    leaves its own files in `production/`.
+  - Commands run in the background and in their own session: bash handles a
+    signal only between two commands, and Ctrl-C would reach Docker as well.
+    Going back ignores signals.
+  - A failure after `/health` answered does not go back: visitors may have
+    written to the new version, and it works.
 - `deploy/caddy/compose.yml`: the Caddyfile's directory is mounted, and Caddy
   reloads it: recreating Caddy would drop the very requests it holds. A server
   can add a `compose.override.yml` beside the file; the tests do, to publish no

@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -16,7 +17,10 @@ export const siteUrl = "http://production.test";
 
 export type Server = Awaited<ReturnType<typeof createServer>>;
 
-export async function createServer(scenario: string) {
+export async function createServer(
+  scenario: string,
+  settings: Record<string, string> = {},
+) {
   const name = `${run}-${scenario}`;
   const image = `${name}.invalid/app`;
   const directory = join(runDirectory, scenario);
@@ -31,7 +35,10 @@ export async function createServer(scenario: string) {
     CAFE_REPOSITORY: origin,
     CAFE_HEALTH_TIMEOUT: "20",
     PRODUCTION_URL: siteUrl,
+    ...settings,
   };
+
+  const migrations = join(directory, "migrations");
 
   await createOrigin();
   await createServerFiles();
@@ -43,6 +50,7 @@ export async function createServer(scenario: string) {
     origin,
     commit,
     publish,
+    removeMigration,
     configure,
     restoreFiles,
     startDeploy,
@@ -58,6 +66,7 @@ export async function createServer(scenario: string) {
 
   async function createOrigin() {
     await mkdir(origin, { recursive: true });
+    await mkdir(migrations, { recursive: true });
     await git("init", "--quiet", "--initial-branch=main");
     await git("config", "user.name", "Test");
     await git("config", "user.email", "test@example.com");
@@ -119,11 +128,11 @@ export async function createServer(scenario: string) {
     const container = `${name}-build-${sha.slice(0, 12)}`;
     await docker("create", "--name", container, baseImage);
     if (migration !== undefined) {
-      const folder = join(directory, "migrations", migration.name);
+      const folder = join(migrations, migration.name);
       await mkdir(folder, { recursive: true });
       await writeFile(join(folder, "migration.sql"), migration.sql);
-      await docker("cp", folder, `${container}:/app/migrations/`);
     }
+    await docker("cp", `${migrations}/.`, `${container}:/app/migrations/`);
     const changes =
       command === undefined
         ? []
@@ -131,6 +140,10 @@ export async function createServer(scenario: string) {
     await docker("commit", ...changes, container, `${image}:${sha}`);
     await docker("rm", container);
     return sha;
+  }
+
+  function removeMigration(migrationName: string) {
+    return rm(join(migrations, migrationName), { recursive: true });
   }
 
   function startDeploy(...args: Array<string>) {
@@ -150,7 +163,15 @@ export async function createServer(scenario: string) {
         deploy.on("close", (code) => resolve({ code, output }));
       },
     );
-    return { output: () => output, finished };
+    return {
+      output: () => output,
+      finished,
+      kill: (signal: NodeJS.Signals) => deploy.kill(signal),
+      hangUp: () => {
+        deploy.stdout.destroy();
+        deploy.stderr.destroy();
+      },
+    };
   }
 
   function joinNetwork(...aliases: Array<string>) {
@@ -226,6 +247,19 @@ export async function createServer(scenario: string) {
   }
 }
 
+export const silent = [
+  "node",
+  "--eval",
+  "process.on('SIGTERM', () => process.exit()); console.log('a line of the app'); setInterval(() => {}, 1000)",
+];
+
+export function assertNoSecret(output: string) {
+  for (const secret of ["a-secret-that", "a-password-only", "postgres://"]) {
+    assert.ok(!output.includes(secret), output);
+  }
+  assert.doesNotMatch(output, /a line of the app|"level"|select \* from/);
+}
+
 export async function docker(...args: Array<string>) {
   const { stdout } = await execute("docker", args);
   return stdout.trim();
@@ -262,7 +296,7 @@ type Answer = {
 
 type Container = {
   Id: string;
-  Config: { Image: string };
+  Config: { Image: string; Env: Array<string>; Labels: Record<string, string> };
   State: { Running: boolean; StartedAt: string };
   HostConfig: {
     Memory: number;

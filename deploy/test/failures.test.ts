@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { readdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createServer, type Server } from "./server.ts";
+import { assertNoSecret, createServer, type Server } from "./server.ts";
 
 const failed = 1;
 
-test("a deploy that fails ends with an error", async (t) => {
+test("a deploy that fails before stopping the app leaves it alone", async (t) => {
   const server = await createServer("failures");
   const first = await server.publish();
   const { code, output } = await server.deploy("production", first);
@@ -34,46 +34,15 @@ test("a deploy that fails ends with an error", async (t) => {
     await server.configure({});
   });
 
-  await t.test(
-    "when a migration fails, the database is as before",
-    async () => {
-      const commit = await server.publish({
-        migration: {
-          name: "20300101000000_broken",
-          sql: "create table half_done (id int);\n--> statement-breakpoint\nselect * from missing_table;",
-        },
-      });
+  await t.test("a secret that cannot be read is not shown", async () => {
+    await server.configure({ "BROKEN LINE": "a-password-only" });
+    const commit = await server.publish();
 
-      const deployed = await server.deploy("production", commit);
-
-      assert.equal(deployed.code, failed, deployed.output);
-      assert.match(deployed.output, /failed at: Migrating the database/);
-      assert.equal((await server.inspect("app")).State.Running, false);
-      assert.equal(
-        await server.sql("select to_regclass('half_done') is null"),
-        "t",
-      );
-      const dumps = await readdir(join(server.root, "production/dumps"));
-      assert.equal(dumps.length, 2);
-    },
-  );
-
-  await t.test("when /health stays silent, it gives up", async () => {
-    const commit = await server.publish({
-      command: [
-        "node",
-        "--eval",
-        "process.on('SIGTERM', () => process.exit()); setInterval(() => {}, 1000)",
-      ],
-    });
-
-    const deployed = await server.deploy("production", commit);
-
-    assert.equal(deployed.code, failed, deployed.output);
-    assert.match(deployed.output, /failed at: Starting the app/);
+    await assertUntouched(server, commit);
+    await server.configure({});
   });
 
-  await t.test("the next good commit repairs the site", async () => {
+  await t.test("the next good commit is deployed", async () => {
     const deployed = await server.deploy("production", await server.publish());
 
     assert.equal(deployed.code, 0, deployed.output);
@@ -88,6 +57,7 @@ async function assertUntouched(server: Server, commit: string) {
 
   assert.equal(code, failed, output);
   assert.match(output, /The app was not touched/);
+  assertNoSecret(output);
   const after = await server.inspect("app");
   assert.equal(after.Id, before.Id);
   assert.equal(after.State.StartedAt, before.State.StartedAt);
