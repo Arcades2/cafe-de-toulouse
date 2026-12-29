@@ -73,6 +73,35 @@ import { test } from "./fixtures";
 
 Check: `noRestrictedImports` on `e2e/**/*.spec.ts` in `biome.jsonc`.
 
+## Deploy tests run the deploy command on a real Docker
+
+`make test-deploy` builds the production image and runs
+`deploy/test/*.test.ts` (`node:test`), one scenario per file, up to four at
+once; `make test-deploy SCENARIO=busy` runs one. A scenario calls
+`createServer(name)` (`deploy/test/server.ts`): a server of its own, with its
+root directory, its Compose projects and a `main` branch. `publish()` commits to
+that branch and makes the commit's image from the production one, with one more
+migration or another command when the scenario needs a version that breaks.
+`deploy()` runs `deploy/deploy.sh`; the site is asked through Caddy with
+`request()`.
+
+Whatever a run creates carries the run's name, `cafe-test-deploy-<id>`, and
+`deploy/test/run.sh` removes it, also after a failure or Ctrl-C. Never create
+anything under another name, publish a port, or name an image a registry could
+have. The images are never pulled: they are on the machine already.
+
+Why: what a deploy leaves behind (the version that runs, the data, the requests
+that waited) shows only on a real Docker, which other projects share.
+
+```ts
+const server = await createServer("ordinary");
+const { code, output } = await server.deploy(
+  "production",
+  await server.publish(),
+);
+assert.equal(code, 0, output);
+```
+
 ## The Playwright image matches `@playwright/test`
 
 The `playwright` image tag in `docker-compose.yml` equals the

@@ -1,0 +1,19 @@
+{$PRODUCTION_URL} {
+	# Until the café's domain points here.
+	header X-Robots-Tag noindex
+
+	reverse_proxy production-app:3000 {
+		# The rate limit counts attempts by this address: never the client's word.
+		header_up X-Real-IP {remote_host}
+
+		# A request that comes while a deploy restarts the app waits for it.
+		lb_try_duration 60s
+		lb_try_interval 250ms
+
+		# Kept connections would hold the app for 30 s when it stops: Node waits for
+		# those that carried no request yet.
+		transport http {
+			keepalive off
+		}
+	}
+}

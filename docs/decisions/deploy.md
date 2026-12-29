@@ -1,0 +1,37 @@
+# Deploy decisions
+
+Why the code does what its names cannot say, by file.
+
+- `deploy/deploy.sh`:
+  - Pending migrations are looked for while the previous app still runs: an
+    unreachable database or a missing variable then stops nothing, and a deploy
+    without migration is shorter.
+  - `up --no-recreate db` first, `up db` once the app is stopped: a new Postgres
+    image restarts the database, which must not happen under a running app.
+  - The lock is held by the script's open file, so it ends with the script,
+    however it ends. Git's background maintenance is off: it would inherit it.
+  - An image already on the server is not pulled again: a commit's tag never
+    changes, and going back to one must not depend on the registry.
+  - It writes the `.env` rather than pass `--env-file`, so that a plain
+    `docker compose` in the directory does the right thing.
+- `deploy/caddy/compose.yml`: the Caddyfile's directory is mounted, and Caddy
+  reloads it: recreating Caddy would drop the very requests it holds. A server
+  can add a `compose.override.yml` beside the file; the tests do, to publish no
+  port.
+- `deploy/caddy/Caddyfile`: `lb_try_duration` covers the app's 35 s to stop, a
+  short migration and the start. Caddy retries only what never reached the app,
+  so a form is never sent twice. `keepalive off`: under a burst, Caddy opens
+  connections it does not use at once, and Node's `server.close` waits for them
+  until the app's 30 s are over. A connection on the same machine costs nothing.
+- `deploy/production/compose.yml`: the background tasks have 30 s
+  (`src/platform/shutdown-timeout.ts`), Docker kills after `stop_grace_period`,
+  which must stay above. `IMAGES_DIR` is `/images`, a path the image does not
+  have, rather than its `/data/images`: without the mount an import fails, where
+  the photo would be lost at the next deploy.
+- `deploy/test/run.sh`: the tests run in a container, as root like the deploy on
+  the server, but the containers they start are the host's: hence a directory
+  mounted at the same path on both sides. Cleaning is done from the host, so it
+  also happens when that container is killed.
+- `deploy/test/server.ts`: a version is made with `docker commit`, which leaves
+  no build cache behind. The image's registry is under `.invalid`, a domain that
+  never exists: a missing image fails without reaching anything real.
