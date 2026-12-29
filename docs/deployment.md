@@ -10,8 +10,9 @@ password in it. `<…>` is yours to fill in.
 
 At OVHcloud, in the account kept for the café: a VPS-1 without commitment, on the
 latest stable Debian, with the daily backup option and your public SSH key. Then
-point the site's subdomain (`PRODUCTION_URL` in `deploy/production/settings.env`)
-to its address: Caddy asks for the certificate at the first deploy.
+point the two subdomains (`PRODUCTION_URL` and `PREPRODUCTION_URL`, in the
+`settings.env` of `deploy/production/` and `deploy/preproduction/`) to its address:
+Caddy asks for their certificates at the first deploy of production.
 
 ## First access
 
@@ -48,9 +49,10 @@ sudo apt-get update && sudo apt-get upgrade
 
 ```sh
 sudo nano /srv/cafe/secrets/production.env
+sudo nano /srv/cafe/secrets/preproduction.env
 ```
 
-The file says what each variable is. Copy it to your password manager: nothing
+The files say what each variable is. Copy them to your password manager: nothing
 else has it, and a rebuilt server needs the same values. A change takes effect at
 the next deploy, except `POSTGRES_PASSWORD`, which Postgres reads only when it
 creates its database: change it there first
@@ -75,6 +77,51 @@ docker compose run --rm app node server/commands/create-admin.mjs <email> "<name
 
 It asks for the password twice, without showing it, and refuses an address that
 already has an account. The address counts as verified.
+
+## Pre-production
+
+A push on `release/*` starts it at `PREPRODUCTION_URL`, with a copy of production's
+data. Production must have been deployed once. Everything below is in `sudo -i`.
+
+**Its password**, one for the whole team, with the user `cafe`. Make it long, since
+nothing limits the attempts. Only its hash is stored:
+
+```sh
+cd /srv/cafe/caddy
+read -rsp "Password: " password
+docker compose exec -T caddy caddy hash-password <<<"$password" \
+  >/srv/cafe/secrets/preproduction-password
+unset password
+```
+
+Caddy takes it at the next deploy of production; to have it now, deploy again the
+commit that runs, the last line of `/srv/cafe/production/history`. Until then nobody
+can open pre-production. The site itself has its own accounts, copied from
+production; while production has none, sign in as `admin@example.com`, `admin
+password`.
+
+**Stop it**, to free memory, and start it again, data kept:
+
+```sh
+cd /srv/cafe/preproduction
+docker compose stop
+docker compose up --detach --wait
+```
+
+A deploy starts it too.
+
+**Start again from a new copy**: remove it, then deploy the release's commit.
+What was entered in pre-production is lost. This is also the way out when a
+migration already applied there was changed.
+
+```sh
+tail -n 1 /srv/cafe/preproduction/history  # the commit, to note first
+/usr/local/lib/cafe/deploy.sh remove preproduction
+/usr/local/lib/cafe/deploy.sh preproduction <full commit SHA of the release>
+```
+
+**Remove it**, once the release is live: `deploy.sh remove preproduction` alone. It
+deletes its database, images and dumps, never production's. If it fails, run it again.
 
 ## Restore a dump
 
@@ -135,8 +182,8 @@ The data of a major version cannot be read by the next one, which starts on an
 empty database beside it, in the same volume. Not tried yet: try it in
 pre-production first.
 
-1. Change the image in `docker-compose.yml` and `deploy/production/compose.yml`, in
-   one PR.
+1. Change the image in `docker-compose.yml`, `deploy/production/compose.yml` and
+   `deploy/preproduction/compose.yml`, in one PR.
 2. Just before its merge into `main`, stop the app and dump, in `sudo -i`:
    `cd /srv/cafe/production && docker compose stop app && /usr/local/lib/cafe/nightly-dump.sh`.
 3. Merge. Once deployed, the site answers with an empty database: restore the dump

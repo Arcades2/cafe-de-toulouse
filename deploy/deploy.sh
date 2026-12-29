@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Deploys a commit: `deploy.sh production <full commit SHA>`.
+# Deploys a commit: `deploy.sh production|preproduction <full commit SHA>`, or
+# removes pre-production, data included: `deploy.sh remove preproduction`.
 #
 # Runs as root on the server, on its installed copy: deploying a commit never
 # replaces this script, only the Compose files, which come from the commit.
 # What it does, and the files it keeps: docs/conventions/deploy.md.
 #
-# Exit codes: 0 deployed, 2 refused (the app was not touched), 1 failed. A
-# failure once the app is stopped goes back to the previous version.
+# Exit codes: 0 deployed or removed, 2 refused (the app was not touched), 1
+# failed. A failure once the app is stopped goes back to the previous version.
 set -euo pipefail
 umask 077
 
@@ -22,10 +23,16 @@ kept_dumps=5
 pending_exit_code=20 # scripts/commands/migrate.ts
 
 main() {
-  [ $# -eq 2 ] || refuse "usage: deploy.sh production <commit>"
+  if [ "${1-}" = remove ]; then
+    [ $# -eq 2 ] && [ "$2" = preproduction ] ||
+      refuse "only pre-production can be removed: deploy.sh remove preproduction"
+    remove_preproduction
+    return
+  fi
+  [ $# -eq 2 ] || refuse "usage: deploy.sh production|preproduction <commit>"
   environment=$1
   commit=$2
-  [ "$environment" = production ] || refuse "unknown environment"
+  [[ "$environment" =~ ^(production|preproduction)$ ]] || refuse "unknown environment"
   [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || refuse "a commit is its full SHA"
 
   data="$root/$environment"
@@ -38,6 +45,8 @@ main() {
   earlier_dump=""
   interruption=""
   must_go_back=false
+  is_copying=false
+  is_replacing=false
   is_new_version_started=false
   is_migration_started=false
   app_state="The app was not touched."
@@ -49,9 +58,19 @@ main() {
   mkdir -p "$root"
   wait_for_turn
   check_commit
+  if [ "$environment" = preproduction ]; then
+    [ -d "$root/production/healthy" ] ||
+      refuse "production is not deployed, and pre-production is a copy of it"
+    choose_release
+  fi
 
   step "Preparing $commit for $environment"
   [ -r "$secrets" ] || fail "$secrets is missing"
+  if [ "$environment" = preproduction ]; then
+    check_auth_secret
+    # Left by a deploy that was killed.
+    rm -rf "$root/preproduction/copy"
+  fi
   mkdir -p "$data/dumps"
   log="$data/deploy.log"
   : >"$log"
@@ -64,18 +83,21 @@ main() {
 
   step "Downloading the images"
   compose "$staging/$environment" pull --quiet --policy missing
-  compose "$staging/caddy" pull --quiet --policy missing
 
-  step "Checking Caddy's configuration"
-  compose "$staging/caddy" run --rm --no-deps --quiet-pull -T caddy \
-    caddy validate --config /etc/caddy/Caddyfile >/dev/null
+  if [ "$environment" = production ]; then
+    stage_caddy
+    compose "$staging/caddy" pull --quiet --policy missing
+    step "Checking Caddy's configuration"
+    compose "$staging/caddy" run --rm --no-deps --quiet-pull -T caddy \
+      caddy validate --config /etc/caddy/Caddyfile >/dev/null
+  elif [ "$release" != "$copied_release" ]; then
+    copy_production
+  fi
 
   step "Looking for pending migrations"
   compose "$staging/$environment" up --detach --wait --no-recreate db
-  local unknown pending=0
-  unknown=$(unknown_migrations "$staging/$environment")
-  [ -z "$unknown" ] ||
-    refuse "the database has migrations that $commit does not know (${unknown//$'\n'/, })"
+  local pending=0
+  check_migrations "$staging/$environment"
   migrate "$staging/$environment" --pending || pending=$?
   case $pending in
     0 | "$pending_exit_code") ;;
@@ -97,18 +119,23 @@ main() {
     is_migration_started=true
     migrate "$data"
   fi
+  [ "$environment" = production ] || seed_if_empty
 
   step "Starting the app"
   is_new_version_started=true
   compose "$data" up --detach --wait --wait-timeout "$health_timeout" app
   record_success
 
-  step "Updating Caddy"
-  mkdir -p "$root/caddy"
-  cp -R "$staging/caddy/." "$root/caddy/"
-  compose "$root/caddy" up --detach --wait caddy
-  compose "$root/caddy" exec -T caddy \
-    caddy reload --config /etc/caddy/Caddyfile
+  if [ "$environment" = production ]; then
+    step "Updating Caddy"
+    mkdir -p "$root/caddy"
+    cp -R "$staging/caddy/." "$root/caddy/"
+    compose "$root/caddy" up --detach --wait caddy
+    compose "$root/caddy" exec -T caddy \
+      caddy reload --config /etc/caddy/Caddyfile
+  elif [ ! -s "$root/caddy/config/preproduction-users" ]; then
+    echo "Nobody can open pre-production: it takes its password from production's next deploy."
+  fi
 
   step "Removing old images and dumps"
   prune_images
@@ -150,6 +177,10 @@ end_failed_deploy() {
   exec 1>&"$output" 2>&"$errors"
   local failed_step="$step$interruption"
   stop_child
+  if $is_replacing; then
+    empty_preproduction || app_state="Pre-production is stopped, its copy unfinished: the next deploy starts it again."
+  fi
+  ! $is_copying || rm -rf "$root/preproduction/copy"
   if $must_go_back; then
     go_back || app_state="Going back failed at: $step. $app_state"
     if $is_migration_started; then
@@ -263,19 +294,129 @@ check_commit() {
   local repo="$root/repo.git"
   git init --quiet --bare "$repo"
   interruptible git -C "$repo" -c gc.auto=0 -c maintenance.auto=false fetch --quiet --no-tags \
-    "$repository" +refs/heads/main:refs/heads/main
-  git -C "$repo" merge-base --is-ancestor "$commit" refs/heads/main 2>/dev/null ||
-    refuse "$commit is not on main"
+    --prune "$repository" +refs/heads/main:refs/heads/main \
+    '+refs/heads/release/*:refs/heads/release/*'
+  if [ "$environment" = production ]; then
+    git -C "$repo" merge-base --is-ancestor "$commit" refs/heads/main 2>/dev/null ||
+      refuse "$commit is not on main"
+  else
+    releases=$(git -C "$repo" for-each-ref --contains "$commit" \
+      --format '%(refname:lstrip=2)' refs/heads/release/ 2>/dev/null) || releases=""
+    [ -n "$releases" ] || refuse "$commit is not on a release/* branch"
+  fi
+}
+
+# A release is its branch. A commit can be on several: it belongs to the one
+# already in pre-production, else to the one with the fewest commits after it.
+choose_release() {
+  local branch ahead fewest=""
+  copied_release=""
+  [ ! -f "$data/release" ] || copied_release=$(<"$data/release")
+  release=$copied_release
+  if [ -z "$release" ] || ! grep --quiet --line-regexp --fixed-strings "$release" <<<"$releases"; then
+    while read -r branch; do
+      ahead=$(git -C "$root/repo.git" rev-list --count "$commit..refs/heads/$branch")
+      if [ -z "$fewest" ] || [ "$ahead" -lt "$fewest" ]; then
+        fewest=$ahead
+        release=$branch
+      fi
+    done <<<"$releases"
+  fi
+}
+
+# A cookie signed by production must open nothing in pre-production.
+check_auth_secret() {
+  local own file
+  own=$(read_setting "$secrets" BETTER_AUTH_SECRET)
+  for file in "$root/secrets/production.env" "$root/production/healthy/secrets.env"; do
+    [ -n "$own" ] && [ "$own" != "$(read_setting "$file" BETTER_AUTH_SECRET)" ] ||
+      fail "pre-production needs a BETTER_AUTH_SECRET of its own, in $secrets"
+  done
+}
+
+# Read from production, never written to it: a dump, and hard links to the images.
+copy_production() {
+  local copy="$root/preproduction/copy"
+  step "Copying production's data for $release"
+  is_copying=true
+  check_migrations "$root/production"
+  install -d -m 755 -o 1000 -g 1000 "$copy" "$copy/images"
+  compose "$root/production" exec -T db pg_dump --username app --format custom app \
+    >"$copy/app.dump"
+  cp --archive --link "$root/production/images/." "$copy/images/" 2>>"$log"
+
+  step "Replacing pre-production's data"
+  app_state="Pre-production is empty: the next deploy copies production's data again."
+  is_replacing=true
+  empty_preproduction
+  earlier_dump=""
+  mkdir "$data/dumps"
+  compose "$staging/preproduction" up --detach --wait db
+  input="$copy/app.dump" compose "$staging/preproduction" exec -T db pg_restore \
+    --username app --dbname app --exit-on-error >>"$log"
+  # What opens a session or acts for a user elsewhere. Passwords stay: accounts do.
+  query "$staging/preproduction" app \
+    "truncate session, verification, rate_limit" \
+    "update account set access_token = null, refresh_token = null, id_token = null"
+  mv "$copy/images" "$data/images"
+  # Last: without this file, there is no copy.
+  echo "$release" >"$data/release.partial"
+  mv "$data/release.partial" "$data/release"
+  is_replacing=false
+  rm -rf "$copy"
+  is_copying=false
+  app_state="The app is stopped: there is no previous version to go back to."
+}
+
+# All of pre-production but a copy being made and the log. Its name is written
+# out, never taken from a variable: the one environment this script can delete.
+empty_preproduction() {
+  local directory="$root/preproduction" kind found
+  local mine="label=com.docker.compose.project=$name-preproduction"
+  # First: what is left if this is cut short must not pass for a copy.
+  rm -f "$directory/release" || return 1
+  found=$(docker ps --all --quiet --filter "$mine") || return 1
+  xargs --no-run-if-empty docker rm --force --volumes <<<"$found" >/dev/null || return 1
+  for kind in network volume; do
+    found=$(docker "$kind" ls --quiet --filter "$mine") || return 1
+    xargs --no-run-if-empty docker "$kind" rm <<<"$found" >/dev/null || return 1
+  done
+  [ ! -d "$directory" ] ||
+    find "$directory" -mindepth 1 -maxdepth 1 ! -name copy ! -name deploy.log \
+      -exec rm -rf {} +
+}
+
+remove_preproduction() {
+  log=/dev/null
+  mkdir -p "$root"
+  trap 'echo "Removal failed. What is left of pre-production is not a copy any more: run it again." >&2; exit 1' EXIT
+  wait_for_turn
+  step "Removing pre-production"
+  empty_preproduction
+  rm -rf "$root/preproduction"
+  prune_images
+  trap - EXIT
+  echo "Removed pre-production."
+}
+
+# Only while neither production nor pre-production has an account.
+seed_if_empty() {
+  local directory has_accounts
+  [ "$(read_setting "$data/.env" SEED_WHEN_PRODUCTION_IS_EMPTY)" = true ] || return 0
+  for directory in "$data" "$root/production"; do
+    has_accounts=$(query "$directory" app 'select exists (select from "user")')
+    [ "$has_accounts" = f ] || return 0
+  done
+  step "Seeding the database"
+  compose "$data" run --rm --no-deps -T app node server/commands/seed.mjs >>"$log"
 }
 
 # The commit's Compose files, beside those in use until the app is stopped.
 stage_files() {
   rm -rf "$staging"
   mkdir -p "$staging"
-  git -C "$root/repo.git" archive "$commit" "deploy/$environment" deploy/caddy |
+  git -C "$root/repo.git" archive "$commit" "deploy/$environment" |
     tar --extract --directory "$staging" --strip-components 1
-  mkdir "$staging/caddy/config"
-  mv "$staging/caddy/Caddyfile" "$staging/caddy/config/"
 
   # A copy, for the version to come back with the secrets it ran with.
   cp "$secrets" "$staging/$environment/secrets.env"
@@ -291,12 +432,35 @@ stage_files() {
     echo "IMAGES_SOURCE=$data/images"
     echo "PROXY_NETWORK=$name-proxy"
   } >"$staging/$environment/.env"
+}
+
+# Production's commit configures both sites.
+stage_caddy() {
+  local settings=deploy/preproduction/settings.env password="$root/secrets/preproduction-password"
+  git -C "$root/repo.git" archive "$commit" deploy/caddy |
+    tar --extract --directory "$staging" --strip-components 1
+  mkdir "$staging/caddy/config"
+  mv "$staging/caddy/Caddyfile" "$staging/caddy/config/"
+  # A file without a user lets nobody in. What is not a hash would stop Caddy.
+  if [ -r "$password" ] && [[ "$(<"$password")" =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; then
+    echo "cafe $(<"$password")" >"$staging/caddy/config/preproduction-users"
+  else
+    echo "Pre-production has no password, or not a hash: nobody will be able to open it."
+    : >"$staging/caddy/config/preproduction-users"
+  fi
   {
-    cat "$staging/$environment/settings.env"
+    cat "$staging/production/settings.env"
+    echo
+    git -C "$root/repo.git" show "$commit:$settings"
     echo
     echo "COMPOSE_PROJECT_NAME=$name-caddy"
     echo "PROXY_NETWORK=$name-proxy"
   } >"$staging/caddy/.env"
+}
+
+# read_setting <file> <name>: the last value wins, quotes left out.
+read_setting() {
+  sed -n "s/^$2=//p" "$1" | tail --lines 1 | tr --delete "\"' \r"
 }
 
 deployed_commit() {
@@ -364,7 +528,15 @@ query() {
     "${@/#/--command=}"
 }
 
-# The migrations of the database that the version of a directory does not have.
+# Refuses the commit when the database of a directory is newer than it.
+check_migrations() {
+  local unknown
+  unknown=$(unknown_migrations "$1")
+  [ -z "$unknown" ] ||
+    refuse "the database has migrations that $commit does not know (${unknown//$'\n'/, })"
+}
+
+# The migrations of a directory's database that the staged version does not have.
 unknown_migrations() {
   local exists applied known
   exists=$(query "$1" app \
@@ -372,7 +544,7 @@ unknown_migrations() {
   [ "$exists" = t ] || return 0
   applied=$(query "$1" app \
     "select coalesce(name, hash) from drizzle.__drizzle_migrations") || return 1
-  known=$(compose "$1" run --rm --no-deps -T app ls migrations) || return 1
+  known=$(compose "$staging/$environment" run --rm --no-deps -T app ls migrations) || return 1
   LC_ALL=C comm -23 <(LC_ALL=C sort <<<"$applied") <(LC_ALL=C sort <<<"$known")
 }
 
@@ -390,6 +562,7 @@ dump_database() {
 prune_images() {
   local history kept="" tag
   for history in "$root"/*/history; do
+    [ -f "$history" ] || continue
     kept+=$(tac "$history" |
       awk -v kept="$kept_images" '!seen[$2]++ && count++ < kept { print $2 }')
     kept+=$'\n'

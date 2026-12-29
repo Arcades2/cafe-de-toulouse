@@ -214,34 +214,36 @@ Check: `e2e/migrate.spec.ts`, for the image's command.
 ## Pre-production never touches production's database
 
 A `release/*` branch is deployed as pre-production (`APP_ENV=preproduction`).
-It runs on its own Postgres: its `DB_URL` is never production's, and its
-`BETTER_AUTH_SECRET` is its own. Leave `RESEND_API_KEY` out: a copy of
-production holds real users' addresses, and without the key no email leaves.
-Nothing copies production's data to it or migrates it yet; the deploy script
-will (#34).
+It runs on its own Postgres, filled by `deploy/deploy.sh` with a copy of
+production's data, which the script only reads (`docs/conventions/deploy.md`). Its
+Compose file sets its `DB_URL` and empties the mail variables: the copy holds real
+users' addresses. The script refuses production's `BETTER_AUTH_SECRET`.
 
 Why: a release's migrations are tried away from production, so one that fails
 or destroys rows does it there.
 
-Check: none; whoever sets `DB_URL` holds it until the deploy script does.
+Check: `deploy/test/preproduction.test.ts`.
 
-## The dev seed fills an empty local database
+## The seed fills an empty database, never production
 
-`make db-seed` creates an admin to sign in with (`admin@example.com`,
+`make db-seed`, the `seed` command of the image, creates an admin to sign in with (`admin@example.com`,
 `admin password`) through better-auth's API, which hashes the password,
-and made-up users from `drizzle-seed`, the same on every run. It needs an empty
-database (`make reset` first), and refuses any database outside compose.
-`scripts/db/seed.ts` loads `scripts/db/dev-data.ts` with Vite's module
-runner, so it runs the app's own `auth`. Tests never use it: they write their
+and made-up users from `drizzle-seed`, the same on every run. It needs a
+database without users (`make reset` first), refuses any database outside compose,
+and runs only when `APP_ENV` is `local` or `preproduction`: absent or unknown, it
+refuses. The deploy runs it in pre-production while production is empty
+(`docs/conventions/deploy.md`). Tests never use it: they write their
 rows with the factories of `src/test/`.
 
 Why: a fresh clone gets an admin and a list to page through in one command,
-and production never runs it.
+and made-up accounts, whose password is public, must never reach production.
 
 ```sh
 make reset
 make db-seed
 ```
+
+Check: `e2e/seed.spec.ts`.
 
 ## Images live in `IMAGES_DIR`, outside the container
 
@@ -265,7 +267,7 @@ something was not deleted. Locally: `make delete-image ID=<id>` and
 before running the second one: it would take the restored images for orphans.
 
 Files of an image are created or removed, never rewritten: pre-production's
-images are hard links to production's (#34).
+images are hard links to production's.
 
 Why: the images must outlive every version of the app (ADR 0009).
 

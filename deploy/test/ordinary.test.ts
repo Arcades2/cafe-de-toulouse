@@ -6,12 +6,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createServer, docker, type Server } from "./server.ts";
 
 const megabyte = 1024 * 1024;
-const createPhoto = `
-  const sharp = require("node:module").createRequire("/app/server/")("sharp");
-  sharp({ create: { width: 600, height: 400, channels: 3, background: "red" } })
-    .png().toFile("/tmp/photo.png");
-`;
-
 test("production is deployed, then updated", async (t) => {
   const server = await createServer("ordinary");
   const dumps = join(server.root, "production/dumps");
@@ -80,7 +74,7 @@ test("production is deployed, then updated", async (t) => {
       await server.sql(
         "create table kept (word text); insert into kept values ('espresso')",
       );
-      const photo = await importPhoto(server);
+      const photo = await server.importPhoto();
       const imported = await server.request(photo);
       assert.equal(imported.status, 200);
       const caddyBefore = await server.inspect("caddy");
@@ -193,15 +187,6 @@ async function deploy(server: Server, commit: string) {
   const { code, output } = await server.deploy("production", commit);
   assert.equal(code, 0, output);
   assert.equal(await server.deployedImage(), `${server.image}:${commit}`);
-}
-
-async function importPhoto(server: Server) {
-  await server.runInApp("--eval", createPhoto);
-  const urls = await server.runInApp(
-    "server/commands/import-image.mjs",
-    "/tmp/photo.png",
-  );
-  return new URL(urls.split("\n")[0] ?? "").pathname;
 }
 
 function visitTogether(server: Server) {

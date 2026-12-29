@@ -80,12 +80,14 @@ Check: `noRestrictedImports` on `e2e/**/*.spec.ts` in `biome.jsonc`.
 once; `make test-deploy SCENARIO=busy` runs one. A scenario calls
 `createServer(name)` (`deploy/test/server.ts`): a server of its own, with its
 root directory, its Compose projects and a `main` branch. `publish()` commits to
-that branch and makes the commit's image from the production one, with one more
+that branch, or to the `release/*` one it is given, and makes the commit's image from the production one, with one more
 migration or another command when the scenario needs a version that breaks. Like
 on a real branch, the next versions keep that migration, until
 `removeMigration()`.
 `deploy()` runs `deploy/deploy.sh`; the site is asked through Caddy with
-`request()`.
+`request()`. `sql()`, `inspect()` and `request()` look at production unless told
+`preproduction`. Scenarios run together, so no name may start with another's: some
+look for their containers by prefix.
 
 Whatever a run creates carries the run's name, `cafe-test-deploy-<id>`, and
 `deploy/test/run.sh` removes it, also after a failure or Ctrl-C. Never create

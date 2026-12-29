@@ -27,6 +27,22 @@ Why the code does what its names cannot say, by file.
     Going back ignores signals.
   - A failure after `/health` answered does not go back: visitors may have
     written to the new version, and it works.
+  - Pre-production's data is replaced only once production's is dumped and linked,
+    and once production's migrations are known to the release: what can fail on
+    production's side leaves the previous release running. Then a new volume,
+    rather than a database cleaned in place, leaves nothing of the old one.
+  - The copy's tokens are cleared by naming their tables, so a renamed one fails
+    the deploy; `pg_dump --exclude-table-data` would ignore it.
+  - The images are linked after the dump: one deleted in between, a matter of
+    seconds, is missing from the copy, and only there. `cp --link` fails on another
+    disk rather than copy.
+  - `empty_preproduction` spells the environment out, and finds what it removes by
+    the exact label Compose puts on it: no argument or variable leads it elsewhere.
+    `find` does not follow a link.
+  - Pre-production does not go back to the previous release: its data is gone, and
+    that release is usually live.
+- `deploy/preproduction/compose.yml`: a file apart from production's, for the two
+  to change on their own.
 - `deploy/caddy/compose.yml`: the Caddyfile's directory is mounted, and Caddy
   reloads it: recreating Caddy would drop the very requests it holds. A server
   can add a `compose.override.yml` beside the file; the tests do, to publish no
@@ -36,6 +52,9 @@ Why the code does what its names cannot say, by file.
   so a form is never sent twice. `keepalive off`: under a burst, Caddy opens
   connections it does not use at once, and Node's `server.close` waits for them
   until the app's 30 s are over. A connection on the same machine costs nothing.
+  The users of pre-production are a file apart, which can be empty: Caddy then
+  refuses everyone, where a missing variable would refuse the whole configuration,
+  production's site included. The header `X-Robots-Tag` is also on the 401.
 - `deploy/production/compose.yml`: the background tasks have 30 s
   (`src/platform/shutdown-timeout.ts`), Docker kills after `stop_grace_period`,
   which must stay above. `IMAGES_DIR` is `/images`, a path the image does not
@@ -45,8 +64,9 @@ Why the code does what its names cannot say, by file.
   the server, but the containers they start are the host's: hence a directory
   mounted at the same path on both sides. Cleaning is done from the host, so it
   also happens when that container is killed.
-- `deploy/test/server.ts`: a version is made with `docker commit`, which leaves
-  no build cache behind. The image's registry is under `.invalid`, a domain that
+- `deploy/test/server.ts`: a scenario removes its containers and networks when it
+  ends, since Docker has about 30 networks for the whole machine. A version is
+  made with `docker commit`, which leaves no build cache behind. The image's registry is under `.invalid`, a domain that
   never exists: a missing image fails without reaching anything real.
 - `deploy/setup.sh`:
   - The proof that the developer's key works is a login in sshd's log, not a

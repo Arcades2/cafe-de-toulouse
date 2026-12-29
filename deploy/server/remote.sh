@@ -12,8 +12,10 @@ scripts=$(dirname "$(readlink --canonicalize "$0")")
 main() {
   local request=${1-}
   # One branch per action, its pattern spelling out every argument it takes.
-  if [[ "$request" =~ ^deploy\ (production)\ ([0-9a-f]{40})$ ]]; then
+  if [[ "$request" =~ ^deploy\ (production|preproduction)\ ([0-9a-f]{40})$ ]]; then
     run "$scripts/deploy.sh" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  elif [[ "$request" =~ ^remove\ preproduction$ ]]; then
+    run "$scripts/deploy.sh" remove preproduction
   else
     echo "Refused: unknown action." >&2
     exit 2
