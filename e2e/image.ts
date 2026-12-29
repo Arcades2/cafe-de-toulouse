@@ -7,12 +7,17 @@ export const serverFile = "server/index.mjs";
 export async function runCommand(
   name: string,
   args: Array<string>,
-  { env, cwd = imageDirectory }: CommandOptions,
+  {
+    env,
+    cwd = imageDirectory,
+    input = "",
+  }: CommandOptions & { input?: string },
 ) {
   const command = spawnInImage(
     [`${imageDirectory}/server/commands/${name}.mjs`, ...args],
     { cwd, env },
   );
+  command.process.stdin.end(input);
   const [code] = await once(command.process, "close");
   return { code: code as number | null, output: command.output() };
 }

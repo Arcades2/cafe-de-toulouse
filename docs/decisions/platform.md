@@ -69,6 +69,11 @@ Why the code does what its names cannot say, by file.
   later.
 - `scripts/commands/delete-orphaned-images.ts`: `parseArgs` refuses any
   argument: a mistyped option must not delete.
+- `scripts/commands/create-admin.ts`: better-auth's own admin API creates the
+  account, called from the server without a request: a closed sign-up does not
+  apply to it. The password is read from the terminal, never from an argument,
+  which the shell's history and `ps` would show. It does not ask whether another
+  admin exists: whoever can run it already reaches the database.
 - `scripts/run-command.ts`: Vite loads a command from the source, as it does the
   seed, so that running one locally needs no image. It takes the command's name
   out of `process.argv`: the command reads its own arguments, as in the image.
@@ -78,6 +83,9 @@ Why the code does what its names cannot say, by file.
   It writes under `.output/server/`, from where a command would still find a
   package forced there by `traceDeps`: `sharp`, whose native binary cannot be
   bundled, is one, and `ssr.external` leaves it out of the commands.
+  The virtual modules of TanStack Start (`#tanstack-…`) exist in the app's build
+  only; `external` lets a command import `auth`, whose use of Start's server
+  functions never reaches them.
 - `Dockerfile.production.dockerignore`: lists what the build reads rather than
   what it must not: a file with a secret cannot slip in.
 - `docker-compose.yml`, `browsers`: an internal network. On `main` and
