@@ -239,6 +239,43 @@ Why: the server can be rebuilt from the repo, and a run on a live server is safe
 An example of secrets has names only. A new secret is added to it, and by hand to
 the server's file, which the script never replaces.
 
+## GitHub deploys the last commit of a branch, once its CI has passed
+
+In `ci.yml`, a push on `main` or `release/*` goes through `ci`, `publish`, then
+`deploy`, which runs `deploy/github.sh deploy`: it asks the server, over SSH, for
+the pushed commit. A deploy that is refused or fails turns the run red, and GitHub
+sends an email. `redeploy.yml`, by hand, asks for an old commit of `main`.
+
+- The deploy is a job of the pushed commit's own run, never a `workflow_run`: that
+  one runs on the default branch, whatever was pushed, so the Environment's limit
+  to `main` and `release/*` would mean nothing.
+- Every job that talks to the server has the same `concurrency`: group `deploy`,
+  `queue: max`, no `cancel-in-progress`. Without `queue: max`, GitHub cancels the
+  deploy that waits when a third one comes, production's included.
+- CI can finish for a newer commit first. `github.sh deploy` skips a commit that is
+  no longer the last of its branch, with a warning on a green run: the newer commit
+  has a run of its own. If that one fails, nothing is deployed until it is fixed or
+  the older one is asked for with `redeploy.yml`.
+- `remove-preproduction` runs only once production's deploy succeeded, and does
+  something only if the commit is the merge into `main` of a `release/*` branch of
+  this repo. A failure there does not touch the `deploy` job.
+- Such a job names the Environment `server` and has
+  `if: vars.DEPLOY_ENABLED == 'true'`, or needs one that does. An Environment that
+  does not exist is created by the job that names it, without any limit.
+- Never print what ssh writes, use `ssh -v` or `set -x`, or fetch the host key while
+  running (`ssh-keyscan`). GitHub masks the exact value of a secret, not the address
+  behind a host name. An input goes through `env`, never into a script with `${{ }}`.
+
+Why: the logs are public, and whoever holds the key can deploy.
+
+Check: `deploy/test/github.test.ts`, for `github.sh`; the workflows have no check.
+Run actionlint on a change. Its 1.7.12 does not know `queue`, and that is its only
+error:
+
+```sh
+docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12
+```
+
 ## `deploy` can ask for the actions of `remote.sh`, and nothing else
 
 GitHub Actions logs in as `deploy`. Whatever it asks for, sshd runs
