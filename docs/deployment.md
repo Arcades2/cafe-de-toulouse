@@ -1,0 +1,147 @@
+# Runbook: the server
+
+What `deploy/setup.sh` and the deploys do not do by themselves. How a deploy
+works, and what the server keeps: `docs/conventions/deploy.md`.
+
+This repo is public: never write the server's address, a user name, a key or a
+password in it. `<…>` is yours to fill in.
+
+## Order the server
+
+At OVHcloud, in the account kept for the café: a VPS-1 without commitment, on the
+latest stable Debian, with the daily backup option and your public SSH key. Then
+point the site's subdomain (`PRODUCTION_URL` in `deploy/production/settings.env`)
+to its address: Caddy asks for the certificate at the first deploy.
+
+## First access
+
+OVH gives the address and a first user, `debian`. From the repo, on your machine:
+
+```sh
+git fetch
+ssh-keygen -t ed25519 -N "" -C deploy -f <deploy key>  # GitHub's key, not yours
+scp <your key>.pub debian@<address>:user.pub
+scp <deploy key>.pub debian@<address>:deploy.pub
+git archive origin/main deploy | ssh debian@<address> tar -x
+ssh -t debian@<address> sudo deploy/setup.sh <your user> user.pub deploy.pub
+```
+
+The script prepares everything, then asks you to open a session with your key,
+from another terminal, before it closes every other way in. If it stops there, SSH
+is as it was: fix the key and run it again. Afterwards only `<your user>` and
+`deploy` can log in, and `sudo` asks no password.
+
+Run the same commands again, as `<your user>`, to apply a change of `deploy/setup.sh`,
+`deploy/deploy.sh` or `deploy/server/`: a deploy never does. The keys given
+replace the ones before. It ends on `Nothing changed` when there was nothing to
+do.
+
+Security updates of Debian install themselves, and the server reboots at 4:00
+when one needs it. Docker's are yours, every few months, since a new version can
+break the site and always restarts it:
+
+```sh
+sudo apt-get update && sudo apt-get upgrade
+```
+
+## Secrets
+
+```sh
+sudo nano /srv/cafe/secrets/production.env
+```
+
+The file says what each variable is. Copy it to your password manager: nothing
+else has it, and a rebuilt server needs the same values. A change takes effect at
+the next deploy, except `POSTGRES_PASSWORD`, which Postgres reads only when it
+creates its database: change it there first
+(`docker compose exec db psql -U app -c '\password'`), then deploy.
+
+The first deploy, or any deploy by hand:
+
+```sh
+sudo /usr/local/lib/cafe/deploy.sh production <full commit SHA of main>
+```
+
+## First admin
+
+Public sign-up is closed. Once production runs:
+
+```sh
+sudo -i
+cd /srv/cafe/production
+docker compose run --rm app node server/commands/create-admin.mjs <email> "<name>"
+```
+
+It asks for the password twice, without showing it, and refuses an address that
+already has an account. The address counts as verified.
+
+## Restore a dump
+
+`/srv/cafe/production/dumps/` holds a dump per night (`nightly-…`, 7 days) and one
+per migration (`before-migration-…`, the last 5). Restoring loses everything written since:
+first take a dump of the present, `sudo /usr/local/lib/cafe/nightly-dump.sh`.
+
+Then, in `sudo -i`, with no deploy under way:
+
+```sh
+cd /srv/cafe/production
+docker compose stop app
+docker compose exec -T db dropdb -U app --force app
+docker compose exec -T db createdb -U app app
+docker compose exec -T db pg_restore -U app -d app --exit-on-error < <file>
+docker compose run --rm --no-deps -T app node server/commands/migrate.mjs
+docker compose up --detach --wait app
+```
+
+`migrate` brings an older dump up to the version that runs. To return to an older
+version as well, stop before `migrate` and deploy its commit.
+
+**Images**: restore the database first, always. Only then may you run
+`delete-orphaned-images`: it deletes the photos the database does not know, so
+on an empty or older database it deletes real ones. Photos deleted since the dump
+are not in it: they come from the server's backup.
+
+Restoring OVH's daily backup is **not written yet**: it depends on what that
+backup holds, which is still to be tried (#38).
+
+## Rebuild the server
+
+1. Order a server and prepare it (above). Fill the secrets from your password manager.
+2. Point the subdomain to it, then deploy the commit of `main` that ran.
+3. Copy the latest dump and `/srv/cafe/production/images/` from the old server or
+   its backup, keeping owners and dates (`rsync -a`, as root).
+4. Restore the dump. Do not run `delete-orphaned-images` before.
+5. Check the site: sign in, look at a photo. In GitHub, change the server's address
+   and host key.
+
+## Return to an older version
+
+A deploy that fails says in its last line what runs. To undo a bug found later,
+deploy the older commit of `main` by hand (above), only if no migration was applied
+since: an old version on a newer schema breaks. Otherwise fix it with a hotfix.
+Restoring the dump taken before the migration is the last resort: it loses what
+was written since.
+
+## Move to a new major version of Postgres
+
+The data of a major version cannot be read by the next one, which starts on an
+empty database beside it, in the same volume. Not tried yet: try it in
+pre-production first.
+
+1. Change the image in `docker-compose.yml` and `deploy/production/compose.yml`, in
+   one PR.
+2. Just before its merge into `main`, stop the app and dump, in `sudo -i`:
+   `cd /srv/cafe/production && docker compose stop app && /usr/local/lib/cafe/nightly-dump.sh`.
+3. Merge. Once deployed, the site answers with an empty database: restore the dump
+   at once.
+4. Weeks later, delete the old version's folder of the volume `cafe-production_db-data`.
+
+## When something is wrong
+
+```sh
+systemctl list-timers cafe-nightly-dump.timer
+journalctl -u cafe-nightly-dump      # the nightly dumps
+journalctl -t cafe-remote            # the deploys GitHub asked for
+sudo ufw status                      # 22, 80 and 443 only
+cd /srv/cafe/production && docker compose logs app   # in sudo -i
+```

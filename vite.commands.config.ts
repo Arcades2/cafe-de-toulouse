@@ -12,6 +12,7 @@ export default defineConfig({
     ssr: true,
     outDir: ".output/server/commands",
     rolldownOptions: {
+      external: [/^#tanstack-/, "tanstack-start-manifest:v"],
       input: Object.fromEntries(
         readdirSync(commandsDirectory).map((file) => [
           basename(file, ".ts"),
