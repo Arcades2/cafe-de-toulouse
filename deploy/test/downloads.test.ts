@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createServer, readVariable } from "./server.ts";
+import { createServer, readVariable, wrapCommand } from "./server.ts";
 
-const path = readVariable("PATH");
 const directory = join(readVariable("TEST_DIRECTORY"), "stuck-commands");
 
 test("a download that hangs ends the deploy, and leaves the turn to the next one", async (t) => {
   await mkdir(directory);
   const server = await createServer("downloads", {
-    PATH: `${directory}:${path}`,
+    PATH: `${directory}:${readVariable("PATH")}`,
     CAFE_DOWNLOAD_TIMEOUT: "3",
   });
   const commit = await server.publish();
@@ -35,11 +34,10 @@ test("a download that hangs ends the deploy, and leaves the turn to the next one
   });
 
   async function assertGivesUp(command: string, action: string, step: RegExp) {
-    const file = join(directory, command);
-    await writeFile(
-      file,
-      `#!/bin/sh\ncase " $* " in *" ${action} "*) sleep 60 ;; esac\nPATH="${path}" exec ${command} "$@"\n`,
-      { mode: 0o755 },
+    const file = await wrapCommand(
+      directory,
+      command,
+      `case " $* " in *" ${action} "*) sleep 60 ;; esac`,
     );
     const startedAt = performance.now();
 

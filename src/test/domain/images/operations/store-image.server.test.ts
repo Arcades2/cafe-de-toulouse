@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import sharp from "sharp";
-import { describe, expect, test } from "vitest";
+import sharp, { type Sharp } from "sharp";
+import { describe, expect, test, vi } from "vitest";
 import {
   type StoredImage,
   storeImage,
@@ -196,17 +196,24 @@ describe("storeImage", () => {
     const files = await Promise.all(
       [1, 2, 3, 4].map(() => plainImage().jpeg().toBuffer()),
     );
+    const { toBuffer } = sharp.prototype;
+    let running = 0;
     let mostAtOnce = 0;
-    const observe = () => {
-      const { process } = sharp.counters();
-      const { queue } = sharp.counters();
-      mostAtOnce = Math.max(mostAtOnce, queue + process);
-    };
-    sharp.queue.on("change", observe);
+    const spy = vi
+      .spyOn(sharp.prototype, "toBuffer")
+      .mockImplementation(async function (this: Sharp) {
+        running += 1;
+        mostAtOnce = Math.max(mostAtOnce, running);
+        try {
+          return await toBuffer.call(this);
+        } finally {
+          running -= 1;
+        }
+      });
 
     await Promise.all(files.map((file) => storeImage(new Blob([file]))));
 
-    sharp.queue.off("change", observe);
+    spy.mockRestore();
     expect(mostAtOnce).toBe(1);
   });
 });
