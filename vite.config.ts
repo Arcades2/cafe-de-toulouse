@@ -20,7 +20,7 @@ export default defineConfig({
     tanstackStart(),
     nitro({
       serverEntry: "./src/node-server.ts",
-      traceDeps: ["msw*", "@mswjs/*"],
+      traceDeps: ["msw*", "@mswjs/*", "sharp"],
     }),
     viteReact(),
     process.env.SENTRY_AUTH_TOKEN

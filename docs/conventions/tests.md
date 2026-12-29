@@ -151,6 +151,10 @@ A transaction the tested code opens becomes a savepoint of the test's. To test
 a rollback, call the operation in `tx.transaction(...)`, expect the rejection,
 then read with `tx`.
 
+Images are files, not rows: `IMAGES_DIR` is a temporary directory per test
+file, deleted after it. Make the photos a test needs with
+`src/test/image-files.ts`; never commit one.
+
 An operation that takes `afterCommit` gets the one of `collectAfterCommit()`
 (`@/test/after-commit`); `commit()` runs the effects it registered, and an
 email they send is read back with `findEmail`.

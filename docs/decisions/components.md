@@ -19,3 +19,6 @@ Why the code does what its names cannot say, by file.
   `matchMedia` returns a new list on each call, so the store keeps the one it
   listens to. The server cannot read `localStorage`: it renders `system`, and
   the client re-renders with the stored theme after hydration.
+- `src/components/responsive-image.tsx`: an image is never enlarged, so a small
+  one has files narrower than their name. `srcset` gives their real width, and
+  leaves out the ones that would repeat it.

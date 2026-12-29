@@ -7,7 +7,7 @@ const commandsDirectory = "scripts/commands";
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   publicDir: false,
-  ssr: { noExternal: true },
+  ssr: { noExternal: true, external: ["sharp"] },
   build: {
     ssr: true,
     outDir: ".output/server/commands",
