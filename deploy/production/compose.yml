@@ -9,7 +9,9 @@ x-logging: &logging
 services:
   app:
     image: ${APP_IMAGE:?}
-    restart: unless-stopped
+    # Also at boot after a deploy cut short with the app stopped, which
+    # `unless-stopped` would leave down.
+    restart: always
     env_file: ${SECRETS_FILE:?}
     environment:
       APP_ENV: production

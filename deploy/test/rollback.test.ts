@@ -70,6 +70,7 @@ test("an old commit is deployed again unless the database is newer", async (t) =
       );
       killed.kill("SIGKILL");
       await killed.finished;
+      assert.equal(await server.describeApp(), "");
       await rm(join(server.origin, file));
       await server.removeMigration(name);
 
@@ -83,7 +84,7 @@ test("an old commit is deployed again unless the database is newer", async (t) =
         output,
         /an earlier deploy did not finish migrating the database\. The one from before it is in \S+\.dump/,
       );
-      assert.equal((await server.inspect("app")).State.Running, false);
+      assert.equal(await server.describeApp(), "");
       const next = await server.deploy("production", await server.publish());
       assert.equal(next.code, 0, next.output);
       assert.equal(

@@ -1,6 +1,12 @@
 import { test as base } from "@playwright/test";
+import { databaseUrl, dropDatabase, recreateDatabase } from "./database";
+import { runCommand } from "./image";
 
-export const test = base.extend<{ waitForHydration: boolean }>({
+export const test = base.extend<{
+  waitForHydration: boolean;
+  emptyDatabase: string;
+  migratedDatabase: string;
+}>({
   waitForHydration: [true, { option: true }],
   page: async ({ page, waitForHydration }, use) => {
     if (waitForHydration) {
@@ -20,5 +26,16 @@ export const test = base.extend<{ waitForHydration: boolean }>({
       };
     }
     await use(page);
+  },
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
+  emptyDatabase: async ({}, use) => {
+    const name = `app_e2e_${crypto.randomUUID()}`;
+    await recreateDatabase(name);
+    await use(databaseUrl(name));
+    await dropDatabase(name);
+  },
+  migratedDatabase: async ({ emptyDatabase }, use) => {
+    await runCommand("migrate", [], { env: { DB_URL: emptyDatabase } });
+    await use(emptyDatabase);
   },
 });

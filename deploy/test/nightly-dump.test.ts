@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { readdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { readdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createServer, docker, waitFor } from "./server.ts";
+import { createServer, docker, runRunbook, waitFor } from "./server.ts";
 
 const day = 24 * 60 * 60 * 1000;
 
@@ -76,7 +76,9 @@ test("the nightly dump restores what it saw, and old ones go only once it is who
     await server.sql("update kept set word = 'after the dump'");
     const file = (await listDumps()).find(isNewDump) ?? "";
 
-    await restore(join(dumps, file));
+    await runRunbook(server, "Restore a dump", {
+      "<file>": join(dumps, file),
+    });
 
     assert.equal(await server.sql("select word from kept"), "before the dump");
   });
@@ -112,24 +114,6 @@ test("the nightly dump restores what it saw, and old ones go only once it is who
       () => true,
       () => false,
     );
-  }
-
-  async function restore(file: string) {
-    const runbook = await readFile(
-      join(import.meta.dirname, "../../docs/deployment.md"),
-      "utf8",
-    );
-    const [, commands = ""] =
-      /## Restore a dump\n[\s\S]*?```sh\n([\s\S]*?)```/.exec(runbook) ?? [];
-    const script = commands
-      .replace("/srv/cafe", server.root)
-      .replace("<file>", file);
-    assert.match(script, /pg_restore/);
-    await new Promise<void>((resolve, reject) => {
-      execFile("bash", ["-euc", script], (error) =>
-        error ? reject(error) : resolve(),
-      );
-    });
   }
 });
 

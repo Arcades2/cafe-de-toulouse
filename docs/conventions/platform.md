@@ -15,8 +15,9 @@ const level = env.LOG_LEVEL;
 ```
 
 Check: `noProcessEnv` in `biome.jsonc`, off only for
-`src/platform/env.server.ts`, the root `*.config.ts` files and `scripts/`,
-which run outside the app, save `scripts/commands/`, which ships with it. Test infrastructure reads what the compose or
+`src/platform/env.server.ts`, and for the root `*.config.ts` files, `scripts/`
+and `deploy/test/`, which run outside the app, save `scripts/commands/`, which
+ships with it. Test infrastructure reads what the compose or
 Vitest sets (`VITEST_POOL_ID`, `MAILPIT_URL`, `SMTP_URL`) under a
 `biome-ignore`. The `.server`
 suffix makes Start refuse the module in a client bundle.
@@ -100,20 +101,27 @@ Check: `scripts/checks/versions.ts` keeps its Node equal to the dev image's.
 
 `scripts/commands/<name>.ts` is bundled with what it imports of the app (`@/`)
 to `server/commands/<name>.mjs`. It reads `env` and writes through `log`, as the
-server does, so it needs the server's environment. It ends by itself or with
-`process.exit`, with a code other than 0 when it failed. What its caller asked
+server does, so it needs the server's environment. What its caller asked
 for (the URLs of an imported image) goes to stdout as plain text, not to `log`,
 which `LOG_LEVEL` can silence.
+
+It runs in `runAndExit` (`@/platform/command.server`), which ends every command
+the same way: a `CommandRefusal`, or an argument `parseArgs` does not know, is
+written to stderr as it is; any other error is logged as `failureEvent`. Both exit
+with 1, once Sentry has the error. Never call `process.exit` in a command: set
+`process.exitCode`.
 
 Locally, `pnpm command <name>` runs the same file from the source, in the app
 container.
 
 Why: an operation on the server needs only the image, with neither the repo nor
-its dev tools.
+its dev tools. A command that exits at once loses the report of its own failure.
 
 ```sh
 docker run --env-file production.env <image> node server/commands/migrate.mjs
 ```
+
+Check: `e2e/commands.spec.ts`.
 
 ## `/health` says whether the app and its database answer
 
@@ -315,7 +323,7 @@ MAIL_FROM="My app <noreply@example.com>"
 
 ## Auth needs its secret in every environment
 
-`BETTER_AUTH_SECRET` (32 characters or more, `openssl rand -base64 32`) signs
+`BETTER_AUTH_SECRET` (32 characters or more, `openssl rand -hex 32`) signs
 better-auth's cookies and tokens: the app does not start without it. Set a
 different one per environment; the compose sets a local one.
 `AUTH_SIGN_UP=false` closes sign-up.

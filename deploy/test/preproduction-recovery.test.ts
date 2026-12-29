@@ -89,8 +89,7 @@ test("a pre-production deploy that fails leaves a state it names, and production
       assert.match(failed.output, /failed at: Starting the app\./);
       assert.match(failed.output, /there is no previous version to go back to/);
       assertNoSecret(failed.output);
-      const { State } = await server.inspect("app", preproduction);
-      assert.equal(State.Running, false);
+      assert.equal(await server.describeApp(preproduction), "");
       assert.equal(existsSync(inPreproduction("copy")), false);
       assert.equal(
         await server.sql("select count(*) from verification", preproduction),

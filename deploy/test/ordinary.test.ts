@@ -42,6 +42,12 @@ test("production is deployed, then updated", async (t) => {
     }
   });
 
+  await t.test("Docker starts the app again, even stopped", async () => {
+    const { HostConfig } = await server.inspect("app");
+
+    assert.equal(HostConfig.RestartPolicy.Name, "always");
+  });
+
   await t.test("only Caddy publishes ports", async () => {
     const [app, db] = await Promise.all([
       server.inspect("app"),

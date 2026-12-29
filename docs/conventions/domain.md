@@ -33,7 +33,10 @@ Check: the `src/domain/*` overrides in `biome.jsonc`.
 ## Readers and operations receive their executor
 
 Readers take `db` or `tx` as a parameter, operations and middlewares take
-`tx` (save `refuseSpam`, which touches no database); none imports the global `db`. `server-fns.ts` passes it in.
+`tx`; none imports the global `db`. `server-fns.ts` passes it in. Two kinds of
+operation differ: one that touches no database takes no executor (`refuseSpam`,
+`storeImage`), and one that only reads it takes `Db | Tx`
+(`deleteOrphanedImages`, which deletes files).
 
 Why: the caller decides whether the query runs in a transaction.
 
@@ -130,7 +133,9 @@ export async function getReadablePost(
 
 ## An operation is one file, exporting one function named after it
 
-`operations/publish-post.server.ts` exports `publishPost` and nothing else.
+`operations/publish-post.server.ts` exports `publishPost` and nothing else, save
+the type of its result when another file takes it (`StoredImage`, which
+`createImage` receives from `storeImage`).
 
 A piece two operations of a Feature share is extracted at its second use, not
 before. A single plain expression is repeated inline (the `author_id`
@@ -278,7 +283,7 @@ transaction that fails must leave both the row and the files (ADR 0009).
 await deleteImage(tx, afterCommit, v.parse(imageTargetSchema, { imageId }));
 ```
 
-`deleteOrphanedFiles(executor)` cleans up what failed saves left. It writes no
+`deleteOrphanedImages(executor)` cleans up what failed saves left. It writes no
 row, so it takes `db` and holds no transaction open while it deletes files.
 
 Check: `src/test/domain/images/operations/`.

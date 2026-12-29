@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect } from "vitest";
 import { createImage } from "@/domain/images/operations/create-image.server";
-import { deleteOrphanedFiles } from "@/domain/images/operations/delete-orphaned-files.server";
+import { deleteOrphanedImages } from "@/domain/images/operations/delete-orphaned-images.server";
 import { storeImage } from "@/domain/images/operations/store-image.server";
 import { createDatabase } from "@/platform/db/database.server";
 import { env } from "@/platform/env.server";
@@ -30,7 +30,7 @@ beforeEach(async () => {
   );
 });
 
-describe("deleteOrphanedFiles", () => {
+describe("deleteOrphanedImages", () => {
   test("deletes the folder of a failed save, not the one of an image", async ({
     tx,
   }) => {
@@ -40,7 +40,7 @@ describe("deleteOrphanedFiles", () => {
     await age(saved.id, 25);
     await age(orphan.id, 25);
 
-    const result = await deleteOrphanedFiles(tx);
+    const result = await deleteOrphanedImages(tx);
 
     expect(result).toEqual({ deleted: [orphan.id], failed: [] });
     expect(await listImagesDirectory()).toEqual([saved.id]);
@@ -51,7 +51,7 @@ describe("deleteOrphanedFiles", () => {
     const recent = await createFolder(crypto.randomUUID(), 23.9);
     const old = await createFolder(crypto.randomUUID(), 24.1);
 
-    expect((await deleteOrphanedFiles(tx)).deleted).toEqual([old]);
+    expect((await deleteOrphanedImages(tx)).deleted).toEqual([old]);
     expect(await listImagesDirectory()).toEqual([recent]);
   });
 
@@ -69,7 +69,7 @@ describe("deleteOrphanedFiles", () => {
     await age(join("lost+found", id), 48);
     await age("lost+found", 48);
 
-    expect((await deleteOrphanedFiles(tx)).deleted).toEqual([]);
+    expect((await deleteOrphanedImages(tx)).deleted).toEqual([]);
     expect(await listImagesDirectory()).toEqual([...names].sort());
     expect(await readdir(join(env.IMAGES_DIR, "lost+found"))).toContain(id);
   });
@@ -79,7 +79,7 @@ describe("deleteOrphanedFiles", () => {
     await writeFile(join(env.IMAGES_DIR, id), "content");
     await age(id, 48);
 
-    expect((await deleteOrphanedFiles(tx)).deleted).toEqual([]);
+    expect((await deleteOrphanedImages(tx)).deleted).toEqual([]);
     expect(await listImagesDirectory()).toEqual([id]);
   });
 
@@ -89,7 +89,7 @@ describe("deleteOrphanedFiles", () => {
     await symlink(outside, join(env.IMAGES_DIR, id));
     await lutimes(join(env.IMAGES_DIR, id), hoursAgo(48), hoursAgo(48));
 
-    expect((await deleteOrphanedFiles(tx)).deleted).toEqual([]);
+    expect((await deleteOrphanedImages(tx)).deleted).toEqual([]);
     expect(await listImagesDirectory()).toEqual([id]);
     expect(await readdir(outside)).toEqual(["kept"]);
   });
@@ -102,7 +102,7 @@ describe("deleteOrphanedFiles", () => {
     await symlink(outside, join(env.IMAGES_DIR, id, "link"));
     await age(id, 48);
 
-    expect((await deleteOrphanedFiles(tx)).deleted).toEqual([id]);
+    expect((await deleteOrphanedImages(tx)).deleted).toEqual([id]);
     expect(await readdir(outside)).toEqual(["kept"]);
   });
 
@@ -111,7 +111,7 @@ describe("deleteOrphanedFiles", () => {
     const copy = join(await createOutsideFolder(), "copy");
     await link(join(env.IMAGES_DIR, id, "original"), copy);
 
-    expect((await deleteOrphanedFiles(tx)).deleted).toEqual([id]);
+    expect((await deleteOrphanedImages(tx)).deleted).toEqual([id]);
     expect(await readFile(copy, "utf8")).toBe("content");
   });
 
@@ -120,7 +120,7 @@ describe("deleteOrphanedFiles", () => {
     const { id } = await createImage(tx, await storeImage(photo));
     const inCapitals = await createFolder(id.toUpperCase());
 
-    expect((await deleteOrphanedFiles(tx)).deleted).toEqual([]);
+    expect((await deleteOrphanedImages(tx)).deleted).toEqual([]);
     expect(await listImagesDirectory()).toEqual([id, inCapitals].sort());
   });
 
@@ -131,7 +131,7 @@ describe("deleteOrphanedFiles", () => {
       log,
     );
 
-    await expect(deleteOrphanedFiles(unreachable)).rejects.toThrow();
+    await expect(deleteOrphanedImages(unreachable)).rejects.toThrow();
     expect(await listImagesDirectory()).toEqual([id]);
     expect(await readdir(join(env.IMAGES_DIR, id))).toEqual(["original"]);
   });
@@ -143,7 +143,7 @@ describe("deleteOrphanedFiles", () => {
     const orphan = await createFolder(crypto.randomUUID());
     await chmod(join(env.IMAGES_DIR, stuck), 0o500);
 
-    const result = await deleteOrphanedFiles(tx);
+    const result = await deleteOrphanedImages(tx);
 
     await chmod(join(env.IMAGES_DIR, stuck), 0o700);
     expect(result).toEqual({ deleted: [orphan], failed: [stuck] });

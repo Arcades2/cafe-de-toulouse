@@ -12,8 +12,6 @@ ADR 0007 cached public pages because Netlify bills the database for the time it 
 
 Two caches are another matter and stay. The browser's query cache belongs to one visitor's open page, and by default a mutation of that visitor refreshes it (`docs/conventions/queries.md`). The session is read from its signed cookie for up to 5 minutes (`docs/conventions/permissions.md`).
 
-The cache is gone with this ADR; the move from Netlify to the server is delivered by the other tickets of #25.
-
 ## Considered Options
 
 Yearly prices, tax included, read in December 2026.

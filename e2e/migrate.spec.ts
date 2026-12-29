@@ -2,19 +2,9 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
-import { databaseUrl, dropDatabase, query, recreateDatabase } from "./database";
-import { test as base } from "./fixtures";
+import { query } from "./database";
+import { test } from "./fixtures";
 import { imageDirectory, runCommand } from "./image";
-
-const test = base.extend<{ emptyDatabase: string }>({
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
-  emptyDatabase: async ({}, use) => {
-    const name = `app_e2e_${crypto.randomUUID()}`;
-    await recreateDatabase(name);
-    await use(databaseUrl(name));
-    await dropDatabase(name);
-  },
-});
 
 const pendingExitCode = 20;
 
