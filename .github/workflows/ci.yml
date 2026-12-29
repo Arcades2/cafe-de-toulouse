@@ -1,7 +1,8 @@
 # The only quality gate. Branch rulesets require the `ci` job, which passes
 # only when every other job passed. Jobs call the same make targets as a
-# developer does locally. On `main` and `release/*`, the image the e2e tests ran
-# on is then published for the deploy, once `ci` has passed.
+# developer does locally. On `main` and `release/*`, once `ci` has passed, the
+# image the e2e tests ran on is published, then deployed
+# (docs/conventions/deploy.md).
 name: ci
 
 on:
@@ -14,7 +15,7 @@ on:
 # commit has its own group: its run is never cancelled, nor its image lost.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -146,3 +147,59 @@ jobs:
           TOKEN: ${{ github.token }}
         run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
       - run: docker push "$IMAGE"
+
+  # Skipped until the developer has created the Environment `server` and says so
+  # with the variable DEPLOY_ENABLED: a job that runs with an Environment that
+  # does not exist creates it, open to every branch.
+  deploy:
+    if: vars.DEPLOY_ENABLED == 'true'
+    needs: [publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # One at a time, `redeploy.yml` included, in order, and none is cancelled.
+    concurrency:
+      group: deploy
+      queue: max
+    # `deployment: false`: a commit that was not deployed, being no longer the
+    # last one, would be recorded as deployed.
+    environment:
+      name: server
+      deployment: false
+    outputs:
+      deployed: ${{ steps.deploy.outputs.deployed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: deploy
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: ./deploy/github.sh deploy
+
+  # Apart from `deploy`, so that its failure does not look like production's.
+  remove-preproduction:
+    if: github.ref == 'refs/heads/main' && needs.deploy.outputs.deployed == 'true'
+    needs: [deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: deploy
+      queue: max
+    environment:
+      name: server
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./deploy/github.sh remove-preproduction

@@ -1,0 +1,38 @@
+# Puts an old commit of `main` back in production, by hand, from `main`. The
+# server refuses any other commit, and one from before the last migration
+# (docs/deployment.md, "Return to an older version").
+name: redeploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA (40 characters) of a commit that was deployed from main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  # `if`, `concurrency` and `environment`: as `deploy` in ci.yml.
+  redeploy:
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    concurrency:
+      group: deploy
+      queue: max
+    environment:
+      name: server
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          COMMIT: ${{ inputs.commit }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: ./deploy/github.sh redeploy
