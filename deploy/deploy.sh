@@ -238,25 +238,38 @@ go_back() {
 # command that started it, then the app, which finishes its background tasks. A
 # new version that failed is removed, for Docker not to start it again at boot.
 stop_app() {
-  local of_app containers
+  local of_app
   of_app=(--filter "label=com.docker.compose.project=$name-$environment"
     --filter "label=com.docker.compose.service=app")
-  containers=$(docker ps --all --quiet "${of_app[@]}" \
-    --filter label=com.docker.compose.oneoff=True 2>>"$log") || return 1
-  # One started with --rm may be on its way out: only what is left counts.
-  xargs --no-run-if-empty docker rm --force <<<"$containers" >>"$log" 2>&1
-  containers=$(docker ps --quiet "${of_app[@]}" 2>>"$log") || return 1
+  until_none "docker container rm --force" docker container ls --all --quiet \
+    "${of_app[@]}" --filter label=com.docker.compose.oneoff=True || return 1
   if $is_new_version_started; then
-    xargs --no-run-if-empty --max-args 1 docker logs --tail 200 \
-      <<<"$containers" >>"$log" 2>&1
+    docker container ls --quiet "${of_app[@]}" 2>>"$log" |
+      xargs --no-run-if-empty --max-args 1 docker logs --tail 200 >>"$log" 2>&1
   fi
-  xargs --no-run-if-empty docker stop <<<"$containers" >>"$log" 2>&1
-  containers=$(docker ps --quiet "${of_app[@]}" 2>>"$log") || return 1
-  [ -z "$containers" ] || return 1
-  if $is_new_version_started; then
-    containers=$(docker ps --all --quiet "${of_app[@]}" 2>>"$log") || return 1
-    xargs --no-run-if-empty docker rm <<<"$containers" >>"$log" 2>&1
-  fi
+  until_none "docker stop" docker container ls --quiet "${of_app[@]}" || return 1
+  ! $is_new_version_started ||
+    until_none "docker container rm" docker container ls --all --quiet "${of_app[@]}"
+}
+
+# until_none <command> <command that lists>...: runs the first on what the second
+# lists, until it lists nothing, for 60 s at most. Only that counts: a stopped
+# container can still be listed for a moment, and removing what is already being
+# removed is an error.
+until_none() {
+  local act=$1 found deadline=$((SECONDS + 60))
+  shift
+  while true; do
+    if found=$("$@" 2>>"$log"); then
+      [ -n "$found" ] || return 0
+      # Unquoted: a command and its options.
+      xargs $act <<<"$found" >>"$log" 2>&1 || true
+    fi
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep 0.5
+  done
+  echo "Still there after \`$act\`: ${found:-Docker does not answer}" >&2
+  return 1
 }
 
 # The dump is restored beside the database, which it replaces at once and only
@@ -381,15 +394,14 @@ copy_production() {
 # All of pre-production but a copy being made and the log. Its name is written
 # out, never taken from a variable: the one environment this script can delete.
 empty_preproduction() {
-  local directory="$root/preproduction" kind found
+  local directory="$root/preproduction" kind
   local mine="label=com.docker.compose.project=$name-preproduction"
   # First: what is left if this is cut short must not pass for a copy.
   rm -f "$directory/release" || return 1
-  found=$(docker ps --all --quiet --filter "$mine") || return 1
-  xargs --no-run-if-empty docker rm --force --volumes <<<"$found" >/dev/null || return 1
+  until_none "docker container rm --force --volumes" \
+    docker container ls --all --quiet --filter "$mine" || return 1
   for kind in network volume; do
-    found=$(docker "$kind" ls --quiet --filter "$mine") || return 1
-    xargs --no-run-if-empty docker "$kind" rm <<<"$found" >/dev/null || return 1
+    until_none "docker $kind rm" docker "$kind" ls --quiet --filter "$mine" || return 1
   done
   [ ! -d "$directory" ] ||
     find "$directory" -mindepth 1 -maxdepth 1 ! -name copy ! -name deploy.log \

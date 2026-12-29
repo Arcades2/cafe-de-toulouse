@@ -95,7 +95,12 @@ SSH server in the tests' own container, with the real `remote.sh`.
 Whatever a run creates carries the run's name, `cafe-test-deploy-<id>`, and
 `deploy/test/run.sh` removes it, also after a failure or Ctrl-C. Never create
 anything under another name, publish a port, or name an image a registry could
-have. The images are never pulled: they are on the machine already.
+have. The app's images are never pulled: they are on the machine already.
+`run.sh` downloads those of Postgres and Caddy before the first scenario, so that
+none depends on a registry.
+
+When a test fails, the `deploy.log` of its deploys that did not exit with 0 is
+printed after it. The secrets in it are the tests' own.
 
 Why: what a deploy leaves behind (the version that runs, the data, the requests
 that waited) shows only on a real Docker, which other projects share.
