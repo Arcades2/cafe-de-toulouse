@@ -22,9 +22,9 @@ const apis = {
 
 const started: Array<SetupServer> = [];
 
-async function start(context: string | undefined) {
+async function start(appEnv: string | undefined) {
   const server = await startMocks({
-    context,
+    appEnv,
     loadApis: () => Promise.resolve(apis),
   });
   if (server) {
@@ -42,8 +42,8 @@ afterEach(() => {
 describe("startMocks", () => {
   test.each(["local", "preproduction"])(
     "answers with the enabled handlers in %s",
-    async (context) => {
-      await start(context);
+    async (appEnv) => {
+      await start(appEnv);
 
       const response = await fetch(pingUrl);
 
@@ -52,15 +52,15 @@ describe("startMocks", () => {
   );
 
   test.each(["production", undefined, "", "Local", "staging"])(
-    "loads nothing in context %j",
-    async (context) => {
+    "loads nothing when APP_ENV is %j",
+    async (appEnv) => {
       let loaded = false;
       const loadApis = () => {
         loaded = true;
         return Promise.resolve(apis);
       };
 
-      await expect(startMocks({ context, loadApis })).resolves.toBeUndefined();
+      await expect(startMocks({ appEnv, loadApis })).resolves.toBeUndefined();
       expect(loaded).toBe(false);
     },
   );
@@ -74,7 +74,7 @@ describe("startMocks", () => {
   test("starts nothing when no API is enabled", async () => {
     await expect(
       startMocks({
-        context: "local",
+        appEnv: "local",
         loadApis: () =>
           Promise.resolve({ ping: { ...apis.ping, enabled: false } }),
       }),

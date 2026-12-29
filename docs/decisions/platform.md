@@ -15,7 +15,8 @@ Why the code does what its names cannot say, by file.
   told to stop, and `close` once no request is left. Tasks are awaited in
   `close`, since a request under way may still start one, but the 30 s run from
   `shutdown`. `process.exit` ends the process at once: the pool's idle
-  connections would hold it for 10 s.
+  connections would hold it for 10 s. Only a build does it: in development
+  Vite owns the process.
 - `src/node-server.ts`: Nitro bundles it apart from the app, with its own copy
   of what it imports. It imports `env` so that a missing variable stops the
   server at startup: Nitro loads the app itself on the first request.

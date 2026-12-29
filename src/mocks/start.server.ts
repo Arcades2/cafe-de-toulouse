@@ -2,13 +2,13 @@ import { log } from "@/platform/logger.server";
 import type { MockedApi } from "./apis";
 
 export async function startMocks({
-  context,
+  appEnv,
   loadApis = importMockedApis,
 }: {
-  context: string | undefined;
+  appEnv: string | undefined;
   loadApis?: () => Promise<Record<string, MockedApi>>;
 }) {
-  if (context === undefined || !mockedContexts.includes(context)) {
+  if (appEnv === undefined || !mockedAppEnvs.includes(appEnv)) {
     return;
   }
   const { setupServer } = await import("msw/node");
@@ -30,4 +30,4 @@ async function importMockedApis(): Promise<Record<string, MockedApi>> {
   return mockedApis;
 }
 
-const mockedContexts: ReadonlyArray<string> = ["preproduction", "local"];
+const mockedAppEnvs: ReadonlyArray<string> = ["preproduction", "local"];

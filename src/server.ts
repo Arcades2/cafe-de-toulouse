@@ -6,7 +6,7 @@ import { paraglideMiddleware } from "@/paraglide/server";
 import { env } from "@/platform/env.server";
 import { exitOnceBackgroundTasksSettle } from "@/platform/shutdown.server";
 
-await startMocks({ context: env.APP_ENV });
+await startMocks({ appEnv: env.APP_ENV });
 if (import.meta.env.PROD) {
   exitOnceBackgroundTasksSettle();
 }

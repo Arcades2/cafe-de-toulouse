@@ -29,8 +29,10 @@ value, absent included, as not production. `env.SITE_URL` is the app's public
 URL, absent locally. `NODE_ENV` tells nothing: it is `"production"` in every
 build.
 
-The server refuses to start when a variable is missing or malformed:
-`src/node-server.ts` loads `env` before it listens.
+The server refuses to start when a variable breaks `env`'s schema (missing,
+malformed): `src/node-server.ts` loads it before it listens. The app itself
+loads on the first request, so a rule checked elsewhere (`MAIL_FROM` with
+`RESEND_API_KEY`) fails there.
 
 Why: one build runs in production and in pre-production, and failing closed
 keeps pre-production out of search engines and mocks out of production.
@@ -217,7 +219,7 @@ RESEND_API_KEY=re_…
 MAIL_FROM="My app <noreply@example.com>"
 ```
 
-## Auth needs its secret in every context
+## Auth needs its secret in every environment
 
 `BETTER_AUTH_SECRET` (32 characters or more, `openssl rand -base64 32`) signs
 better-auth's cookies and tokens: the app does not start without it. Set a

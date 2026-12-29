@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer } from "node:net";
+import { createServer, type Server as NetServer } from "node:net";
 import { expect } from "@playwright/test";
 import { e2eDatabaseUrl } from "./database";
 import { test as base } from "./fixtures";
@@ -62,13 +62,19 @@ async function spawnServer({ env, nodeOptions = [] }: ServerOptions) {
 }
 
 async function freePort() {
-  const probe = createServer().listen(0);
-  await once(probe, "listening");
-  const address = probe.address();
+  const probe = createServer();
+  const port = await listenOnFreePort(probe);
   probe.close();
   await once(probe, "close");
+  return port;
+}
+
+export async function listenOnFreePort(server: NetServer) {
+  server.listen(0);
+  await once(server, "listening");
+  const address = server.address();
   if (address === null || typeof address === "string") {
-    throw new Error("No port for the server");
+    throw new Error("The server has no port");
   }
   return address.port;
 }

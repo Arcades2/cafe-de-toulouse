@@ -2,8 +2,8 @@ import { once } from "node:events";
 import { connect, createServer, type Socket } from "node:net";
 import { expect } from "@playwright/test";
 import { findEmail } from "@/test/mailpit";
-import { accountPassword, createAccount } from "./accounts";
-import { test } from "./server";
+import { accountPassword, createAccount, randomAddress } from "./accounts";
+import { listenOnFreePort, test } from "./server";
 
 const signInPath = "/api/auth/sign-in/email";
 
@@ -19,7 +19,7 @@ test("behind HTTPS, a browser without Sec-Fetch-Site signs in and another site i
     postJson(
       `${server.url}${signInPath}`,
       { email: user.email, password: accountPassword },
-      { "x-real-ip": "10.0.0.1", ...headers },
+      { "x-real-ip": randomAddress(), ...headers },
     );
 
   const own = await signInFrom({ origin: "https://cafe.example.test" });
@@ -44,15 +44,16 @@ test("sign-in attempts are counted per X-Real-IP", async ({ baseURL }) => {
       { email: user.email, password: "wrong password" },
       { origin: baseURL ?? "", "x-real-ip": address },
     );
+  const oneAddress = randomAddress();
   const statuses: Array<number> = [];
   for (const _attempt of [1, 2, 3, 4]) {
     // biome-ignore lint/performance/noAwaitInLoops: the attempts are counted in order.
-    const { status } = await signInAs("10.0.1.1");
+    const { status } = await signInAs(oneAddress);
     statuses.push(status);
   }
 
   expect(statuses).toEqual([401, 401, 401, 429]);
-  expect((await signInAs("10.0.1.2")).status).toBe(401);
+  expect((await signInAs(randomAddress())).status).toBe(401);
 });
 
 test("production answers without ever loading MSW", async ({ startServer }) => {
@@ -98,16 +99,7 @@ test("a stopped server refuses requests and sends the email under way", async ({
   const server = await startServer({ env: { SMTP_URL: smtp.url } });
   await server.listening();
 
-  const answer = await postJson(
-    `${server.url}/api/auth/request-password-reset`,
-    { email: user.email, redirectTo: "/reset-password" },
-    {
-      origin: server.url,
-      "x-real-ip": "10.0.0.2",
-      "accept-language": "en",
-    },
-  );
-  expect(answer.status).toBe(200);
+  await requestPasswordReset(server.url, user.email);
   const connection = await smtp.reached;
   let hasExited = false;
   const exitCode = server.stop().then((code) => {
@@ -132,6 +124,41 @@ test("a stopped server refuses requests and sends the email under way", async ({
   smtp.close();
 });
 
+test("a stopped server abandons an email that takes more than 30 s", async ({
+  startServer,
+}) => {
+  test.setTimeout(60_000);
+  const user = await createAccount();
+  const smtp = await holdSmtp();
+  const server = await startServer({ env: { SMTP_URL: smtp.url } });
+  await server.listening();
+  await requestPasswordReset(server.url, user.email);
+  const connection = await smtp.reached;
+  connection.write("220 slow.example.test\r\n");
+  const stoppedAt = performance.now();
+
+  expect(await server.stop()).toBe(0);
+
+  const seconds = (performance.now() - stoppedAt) / 1000;
+  expect(seconds).toBeGreaterThan(29);
+  expect(seconds).toBeLessThan(35);
+  expect(server.output()).toContain("app.background_tasks_abandoned");
+  smtp.close();
+});
+
+async function requestPasswordReset(serverUrl: string, email: string) {
+  const answer = await postJson(
+    `${serverUrl}/api/auth/request-password-reset`,
+    { email, redirectTo: "/reset-password" },
+    {
+      origin: serverUrl,
+      "x-real-ip": randomAddress(),
+      "accept-language": "en",
+    },
+  );
+  expect(answer.status).toBe(200);
+}
+
 function postJson(
   url: string,
   body: Record<string, string>,
@@ -147,10 +174,9 @@ function postJson(
 async function holdSmtp() {
   // biome-ignore lint/style/noProcessEnv: where the compose runs Mailpit's SMTP.
   const mailpit = new URL(process.env.SMTP_URL ?? "");
-  const proxy = createServer().listen(0);
+  const proxy = createServer();
+  const port = await listenOnFreePort(proxy);
   const held = once(proxy, "connection").then(([socket]) => socket as Socket);
-  await once(proxy, "listening");
-  const { port } = proxy.address() as { port: number };
 
   return {
     url: `smtp://localhost:${port}`,

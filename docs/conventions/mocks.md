@@ -3,7 +3,7 @@
 ## A third-party API is mocked in `src/mocks/apis.ts`, behind a flag
 
 Add one entry to `mockedApis`, keyed by the API's name: its MSW handlers and
-one `enabled` flag for all of them. `src/server.ts` calls `startMocks()` as it loads, which starts
+one `enabled` flag for all of them. `src/server.ts` calls `startMocks` as it loads, which starts
 `msw/node` with the handlers of every enabled API. A request no handler
 answers reaches the network.
 
@@ -44,7 +44,7 @@ Why: fail-closed. A server that lost its `APP_ENV` must reach the real APIs,
 never answer production traffic with fake data.
 
 ```ts
-if (context === undefined || !mockedContexts.includes(context)) {
+if (appEnv === undefined || !mockedAppEnvs.includes(appEnv)) {
   return;
 }
 ```

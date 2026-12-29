@@ -58,8 +58,8 @@ Put them in one group of `packageRules`, whatever file declares them:
   only LTS majors come up;
 - **playwright**: `@playwright/test` and the browsers' image.
 
-Why: apart, a PR for one side of a pair fails `make lint`, and types of
-another major describe an API the runtime lacks. The sources of a group may
+Why: apart, a PR for one side of the Playwright pair fails `make lint`, and
+types of another Node major describe an API the runtime lacks. The sources of a group may
 publish days apart, so a PR may start with one of them and fail until the
 other joins.
 

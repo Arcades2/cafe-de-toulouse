@@ -736,6 +736,27 @@
         }
       }
     },
+    // node-server.ts holds the server's options: platform/ only.
+    {
+      "includes": ["src/node-server.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@/**", "!@/platform/**"],
+                    "message": "node-server.ts imports only platform/: Nitro bundles it apart from the app."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     // server.ts also starts MSW from mocks/.
     {
       "includes": ["src/server.ts"],
