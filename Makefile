@@ -82,7 +82,7 @@ db-migrate:
 # Fills the local database with an admin (admin@example.com, "admin
 # password") and made-up users. Needs an empty database: `make reset` first.
 db-seed:
-	$(RUN_DB) pnpm db:seed
+	$(RUN_DB) pnpm command seed
 
 # Imports the image FILE, from anywhere on the host, and prints its URLs.
 import-image:

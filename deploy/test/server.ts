@@ -3,6 +3,7 @@ import { execFile, spawn } from "node:child_process";
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { join } from "node:path";
+import { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
@@ -13,20 +14,34 @@ const runDirectory = readVariable("TEST_DIRECTORY");
 const baseImage = readVariable("TEST_BASE_IMAGE");
 const repo = join(import.meta.dirname, "../..");
 
-export const siteUrl = "http://production.test";
+export const siteUrls = {
+  production: "http://production.test",
+  preproduction: "http://preproduction.test",
+};
+
+export const preproduction = "preproduction";
 
 export type Server = Awaited<ReturnType<typeof createServer>>;
+
+const serverNames: Array<string> = [];
+
+after(async () => {
+  for (const name of serverNames) {
+    await removeContainersAndNetworks(name);
+  }
+});
 
 export async function createServer(
   scenario: string,
   settings: Record<string, string> = {},
 ) {
   const name = `${run}-${scenario}`;
+  serverNames.push(name);
   const image = `${name}.invalid/app`;
   const directory = join(runDirectory, scenario);
   const root = join(directory, "server");
   const origin = join(directory, "origin");
-  const environment = {
+  const variables = {
     PATH: readVariable("PATH"),
     HOME: directory,
     CAFE_ROOT: root,
@@ -34,7 +49,8 @@ export async function createServer(
     CAFE_IMAGE: image,
     CAFE_REPOSITORY: origin,
     CAFE_HEALTH_TIMEOUT: "20",
-    PRODUCTION_URL: siteUrl,
+    PRODUCTION_URL: siteUrls.production,
+    PREPRODUCTION_URL: siteUrls.preproduction,
     ...settings,
   };
 
@@ -49,6 +65,7 @@ export async function createServer(
     root,
     origin,
     commit,
+    createBranch,
     publish,
     removeMigration,
     configure,
@@ -59,9 +76,12 @@ export async function createServer(
     request,
     findContainer,
     inspect,
-    deployedImage: async () => (await inspect("app")).Config.Image,
+    deployedImage: async (environment?: Environment) =>
+      (await inspect("app", environment)).Config.Image,
     sql,
     runInApp,
+    runIn,
+    importPhoto,
   };
 
   async function createOrigin() {
@@ -74,7 +94,7 @@ export async function createServer(
   }
 
   async function restoreFiles() {
-    for (const part of ["production", "caddy"]) {
+    for (const part of ["production", "preproduction", "caddy"]) {
       await cp(join(repo, "deploy", part), join(origin, "deploy", part), {
         recursive: true,
       });
@@ -83,6 +103,10 @@ export async function createServer(
 
   async function createServerFiles() {
     await configure({});
+    await configure(
+      { BETTER_AUTH_SECRET: "a-secret-that-only-pre-production-uses" },
+      "preproduction",
+    );
     await mkdir(join(root, "caddy"), { recursive: true });
     await writeFile(
       join(root, "caddy/compose.override.yml"),
@@ -90,16 +114,19 @@ export async function createServer(
     );
   }
 
-  async function configure(variables: Record<string, string>) {
-    const secrets = {
+  async function configure(
+    secrets: Record<string, string>,
+    environment: Environment = "production",
+  ) {
+    const values = {
       BETTER_AUTH_SECRET: "a-secret-that-only-the-deploy-tests-use",
       POSTGRES_PASSWORD: "a-password-only-the-deploy-tests-use",
-      ...variables,
+      ...secrets,
     };
     await mkdir(join(root, "secrets"), { recursive: true });
     await writeFile(
-      join(root, "secrets/production.env"),
-      Object.entries(secrets)
+      join(root, `secrets/${environment}.env`),
+      Object.entries(values)
         .map(([key, value]) => `${key}=${value}\n`)
         .join(""),
     );
@@ -112,10 +139,17 @@ export async function createServer(
 
   async function commit(branch = "main") {
     if ((await git("branch", "--show-current")) !== branch) {
-      await git("switch", "--quiet", "--create", branch);
+      const exists = await git("branch", "--list", branch);
+      await git("switch", "--quiet", ...(exists ? [] : ["--create"]), branch);
     }
     await git("add", "--all");
-    await git("commit", "--quiet", "--allow-empty", "--message", "Change");
+    await git(
+      "commit",
+      "--quiet",
+      "--allow-empty",
+      "--message",
+      `Change ${branch}`,
+    );
     const sha = await git("rev-parse", "HEAD");
     if (branch !== "main") {
       await git("switch", "--quiet", "main");
@@ -123,8 +157,12 @@ export async function createServer(
     return sha;
   }
 
-  async function publish({ migration, command }: Version = {}) {
-    const sha = await commit();
+  function createBranch(branch: string, from: string) {
+    return git("branch", branch, from);
+  }
+
+  async function publish({ migration, command, branch }: Version = {}) {
+    const sha = await commit(branch);
     const container = `${name}-build-${sha.slice(0, 12)}`;
     await docker("create", "--name", container, baseImage);
     if (migration !== undefined) {
@@ -148,7 +186,7 @@ export async function createServer(
 
   function startDeploy(...args: Array<string>) {
     const deploy = spawn(join(repo, "deploy/deploy.sh"), args, {
-      env: environment,
+      env: variables,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";
@@ -184,7 +222,11 @@ export async function createServer(
     );
   }
 
-  function request(path: string, { headers = {}, body }: RequestOptions = {}) {
+  function request(
+    path: string,
+    { headers = {}, body, site = "production" }: RequestOptions = {},
+  ) {
+    const siteUrl = siteUrls[site];
     return new Promise<Answer>((resolve, reject) => {
       const outgoing = httpRequest(
         {
@@ -221,31 +263,53 @@ export async function createServer(
     });
   }
 
-  function findContainer(service: "app" | "db" | "caddy") {
-    const project = service === "caddy" ? "caddy" : "production";
+  function findContainer(
+    service: Service,
+    environment: Environment = "production",
+  ) {
+    const project = service === "caddy" ? "caddy" : environment;
     return `${name}-${project}-${service}-1`;
   }
 
-  async function inspect(service: "app" | "db" | "caddy") {
+  async function inspect(service: Service, environment?: Environment) {
     const [container] = JSON.parse(
-      await docker("inspect", findContainer(service)),
+      await docker("inspect", findContainer(service, environment)),
     ) as [Container];
     return container;
   }
 
-  function sql(query: string) {
+  function sql(query: string, environment?: Environment) {
     return docker(
       "exec",
-      findContainer("db"),
+      findContainer("db", environment),
       ...["psql", "-U", "app", "-d", "app", "-v", "ON_ERROR_STOP=1"],
       ...["-tAc", query],
     );
   }
 
   function runInApp(...args: Array<string>) {
-    return docker("exec", findContainer("app"), "node", ...args);
+    return runIn("production", ...args);
+  }
+
+  async function importPhoto() {
+    await runInApp("--eval", createPhoto);
+    const urls = await runInApp(
+      "server/commands/import-image.mjs",
+      "/tmp/photo.png",
+    );
+    return new URL(urls.split("\n")[0] ?? "").pathname;
+  }
+
+  function runIn(environment: Environment, ...args: Array<string>) {
+    return docker("exec", findContainer("app", environment), "node", ...args);
   }
 }
+
+const createPhoto = `
+  const sharp = require("node:module").createRequire("/app/server/")("sharp");
+  sharp({ create: { width: 600, height: 400, channels: 3, background: "red" } })
+    .png().toFile("/tmp/photo.png");
+`;
 
 export const silent = [
   "node",
@@ -258,6 +322,26 @@ export function assertNoSecret(output: string) {
     assert.ok(!output.includes(secret), output);
   }
   assert.doesNotMatch(output, /a line of the app|"level"|select \* from/);
+}
+
+async function removeContainersAndNetworks(name: string) {
+  const mine = `name=^/?${name}-(production|preproduction|caddy|proxy)`;
+  const list = ["--quiet", "--filter", mine];
+  const containers = await docker("ps", "--all", ...list);
+  if (containers) {
+    await docker("rm", "--force", "--volumes", ...containers.split("\n"));
+  }
+  const networks = await docker("network", "ls", ...list);
+  if (networks) {
+    await docker(
+      "network",
+      "disconnect",
+      "--force",
+      `${name}-proxy`,
+      run,
+    ).catch(() => undefined);
+    await docker("network", "rm", ...networks.split("\n"));
+  }
 }
 
 export async function docker(...args: Array<string>) {
@@ -278,7 +362,12 @@ export async function waitFor(
   }
 }
 
+type Environment = keyof typeof siteUrls;
+
+type Service = "app" | "db" | "caddy";
+
 type Version = {
+  branch?: string;
   migration?: { name: string; sql: string };
   command?: Array<string>;
 };
@@ -286,6 +375,7 @@ type Version = {
 type RequestOptions = {
   headers?: Record<string, string>;
   body?: Record<string, string>;
+  site?: Environment;
 };
 
 type Answer = {

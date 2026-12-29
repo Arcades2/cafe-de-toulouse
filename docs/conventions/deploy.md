@@ -3,11 +3,12 @@
 ## One command deploys a commit
 
 `deploy/deploy.sh production <full commit SHA>` puts a commit of `main` in
-production. It needs bash, git and Docker, and runs as root. Never deploy with
+production, and `deploy/deploy.sh preproduction <full commit SHA>` a commit of a
+`release/*` branch in pre-production (below). It needs bash, git and Docker, and runs as root. Never deploy with
 `docker compose up` by hand.
 
 1. Wait for the deploy under way, if any.
-2. Refuse a commit that is not on `main`.
+2. Refuse a commit that is not on the environment's branch.
 3. Take the commit's Compose files, download its images, check its Caddyfile and
    ask the image whether migrations are pending. Refuse a commit that does not
    know every migration of the database.
@@ -15,7 +16,7 @@ production. It needs bash, git and Docker, and runs as root. Never deploy with
 5. With migrations pending: dump the database, then migrate it, for 10 minutes at
    most.
 6. Start the new version, and wait for `/health` for 60 s at most.
-7. Update Caddy, then remove old images and dumps.
+7. Update Caddy (production only), then remove old images and dumps.
 
 It exits with 0 once deployed, 2 when it refused (the app was not touched), and 1
 when it failed: the last line names the step and says what state the app is in.
@@ -24,7 +25,7 @@ to the previous version (below), and one in step 7 leaves the new version
 running. A signal or a closed output counts as a failure of the step under way.
 
 What Docker, the migrations and a version that failed to start print goes to
-`production/deploy.log`, on the server, and never to the output.
+`<environment>/deploy.log`, on the server, and never to the output.
 
 Why: whatever can fail without the app stopped fails before it is, and a deploy
 that no one watches ends in a state its exit code tells. The output ends up in
@@ -62,6 +63,71 @@ database that version ran on.
 
 Check: `deploy/test/recovery.test.ts`, `deploy/test/interruption.test.ts`.
 
+## Pre-production is a copy of production, one release at a time
+
+A release is its `release/*` branch. The first deploy of a release copies
+production, between steps 3 and 4: a dump of the database, and hard links to the
+images. The next deploys of that release keep the data. Another release replaces
+everything with a new copy. A commit on several release branches belongs to the
+one in pre-production, else to the one with the fewest commits after it.
+
+- Production is only read. Never write into a file of an image, nor change its
+  owner or rights, in the app or in a script: pre-production's is the same file.
+  Create and delete only.
+- The copy loses every session, verification token, rate limit counter (its key
+  holds an address) and the OAuth tokens of `account`. Accounts and their
+  password hashes stay. A new column that holds a token is cleared in
+  `copy_production` too.
+- `preproduction/release`, the branch's name, is written last. Without it there is
+  no copy, and the next deploy makes a new one: the app is started only once it is
+  there.
+- A failure while the data is being replaced leaves pre-production empty; later
+  ones go back to the previous version of the same release, as in production.
+- No email leaves: the Compose file empties the mail variables, whatever the
+  secrets say. The script refuses production's `BETTER_AUTH_SECRET`.
+- It needs production in place, and never changes Caddy.
+
+`deploy/deploy.sh remove preproduction` removes its containers, database, images
+and dumps, and keeps `secrets/`. It takes no other name, and exits with 0 when
+there is nothing to remove, 1 when it must be run again.
+
+Why: a release is tried on real data, and nothing done there reaches production,
+its users or their inboxes.
+
+```sh
+deploy/deploy.sh preproduction 736025a…  # 40 characters
+deploy/deploy.sh remove preproduction
+```
+
+Check: `deploy/test/preproduction.test.ts`, which also fails on a column it does
+not know that may hold a token, `deploy/test/preproduction-recovery.test.ts`,
+`deploy/test/releases.test.ts`.
+
+## Pre-production's password comes with production's deploys
+
+Caddy asks for one password, user `cafe`, on every page of pre-production,
+`/health` included. Its bcrypt hash is `secrets/preproduction-password`, on the
+server; a deploy of production writes it for Caddy, in
+`caddy/config/preproduction-users`. Missing, or not a hash, nobody gets in, and
+production is not affected. Certificates need no password: Caddy answers their
+challenge first.
+
+Why: the copy holds the accounts of real people, and the repo is public.
+
+Check: `deploy/test/preproduction.test.ts`, `deploy/test/releases.test.ts`.
+
+## An empty production gives a seeded pre-production
+
+With `SEED_WHEN_PRODUCTION_IS_EMPTY=true` (`deploy/preproduction/settings.env`; the
+secrets file wins), a deploy of pre-production runs the image's `seed` command
+after the migrations. Empty means that the `user` table has no row, in production
+and in pre-production both. The command itself runs only when `APP_ENV` is
+`preproduction` or `local`.
+
+Why: before the café's first account, a release would have nothing to show.
+
+Check: `deploy/test/releases.test.ts`, `e2e/seed.spec.ts`.
+
 ## An old commit is deployed like any other
 
 `deploy/deploy.sh production <old commit>` goes back by hand, as long as no
@@ -74,7 +140,7 @@ Check: `deploy/test/rollback.test.ts`.
 
 ## The Compose files come from the commit, the script from the server
 
-`deploy/production/` (the app and Postgres) and `deploy/caddy/` are read from the
+`deploy/<environment>/` (the app and Postgres) and `deploy/caddy/` are read from the
 commit being deployed. `deploy/deploy.sh` is not: the server runs its installed
 copy, which changes only when the server is prepared again. A change that
 needs both the script and a Compose file must work with the old script, or the
@@ -99,7 +165,8 @@ Under `/srv/cafe`, readable by root only:
 
 | Path                                   | Content                                                                            |
 | -------------------------------------- | ---------------------------------------------------------------------------------- |
-| `secrets/production.env`               | the environment's secrets, written by hand                                         |
+| `secrets/<environment>.env`            | the environment's secrets, written by hand                                         |
+| `secrets/preproduction-password`       | the hash of pre-production's password                                              |
 | `production/compose.yml`, `.env`       | what runs now; `.env` and `secrets.env` hold a copy of the secrets                 |
 | `production/images/`                   | the uploaded images, `/images` in the app (`IMAGES_DIR`), owned by uid 1000        |
 | `production/dumps/`                    | `before-migration-<date>-<commit>.dump`, the last 5; `nightly-<date>.dump`, 7 days |
@@ -108,14 +175,17 @@ Under `/srv/cafe`, readable by root only:
 | `production/files`                     | the names of the files a deploy replaces: `compose.yml`, `.env`…                   |
 | `production/unfinished-migration`      | only after a migration neither finished nor undone: the dump from before it        |
 | `production/deploy.log`                | the details of the last deploy                                                     |
-| `caddy/`                               | Caddy's `compose.yml` and `config/Caddyfile`                                       |
+| `preproduction/`                       | the same as `production/`, only while there is a pre-production                    |
+| `preproduction/release`                | the branch whose copy is complete                                                  |
+| `caddy/`                               | Caddy's `compose.yml` and `config/`                                                |
 | `repo.git/`, `staging/`, `deploy.lock` | the deploy's own                                                                   |
 
-The database is the volume `cafe-production_db-data`, Caddy's certificates are
-`cafe-caddy_data`. The last 3 images deployed stay; only tags of the app's own
+The databases are the volumes `cafe-production_db-data` and
+`cafe-preproduction_db-data`, Caddy's certificates are
+`cafe-caddy_data`. The last 3 images deployed in each environment stay; only tags of the app's own
 repository are ever removed.
 
-`secrets/production.env` needs `BETTER_AUTH_SECRET` and `POSTGRES_PASSWORD`
+A secrets file needs `BETTER_AUTH_SECRET` and `POSTGRES_PASSWORD`
 (`openssl rand -hex 32`: it goes in a URL), and takes the optional variables of
 `src/platform/env.server.ts`. `APP_ENV`, `SITE_URL`, `DB_URL`, `AUTH_SIGN_UP` and
 `IMAGES_DIR` are set by the Compose file, which wins.
@@ -131,7 +201,7 @@ docker compose exec db psql -U app
 ## Only Caddy publishes ports
 
 Never add `ports` to a service of `deploy/` other than Caddy. The app is reached
-by its alias on the network Caddy shares, `production-app`.
+by its alias on the network Caddy shares, `production-app` or `preproduction-app`.
 
 Why: Docker's published ports go around the firewall, and the app trusts
 `X-Real-IP`, which Caddy alone overwrites.
@@ -177,10 +247,11 @@ the request as its only argument. An action is a branch of `main`, whose pattern
 matches the whole request and spells out each argument. Never evaluate the
 request, split it, or pass on a part no pattern matched.
 
-Why: whoever steals the key can deploy a commit of `main`, no more.
+Why: whoever steals the key can deploy a commit of `main` or of a release, and
+remove pre-production, no more.
 
 ```sh
-if [[ "$request" =~ ^deploy\ (production)\ ([0-9a-f]{40})$ ]]; then
+if [[ "$request" =~ ^deploy\ (production|preproduction)\ ([0-9a-f]{40})$ ]]; then
   run "$scripts/deploy.sh" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
 ```
 

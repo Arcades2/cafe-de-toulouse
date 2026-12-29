@@ -72,9 +72,10 @@ other joins.
 ```
 
 Postgres needs no group: Renovate updates one image in every file that names it
-(`docker-compose.yml` and `deploy/production/compose.yml`) in one PR.
+(`docker-compose.yml`, `deploy/production/compose.yml` and
+`deploy/preproduction/compose.yml`) in one PR.
 
-Check: `scripts/checks/versions.ts`, for Playwright, the Node images and the two
+Check: `scripts/checks/versions.ts`, for Playwright, the Node images and the three
 Postgres.
 `@types/node` is not checked.
 

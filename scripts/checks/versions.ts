@@ -31,6 +31,14 @@ const pairs: Array<Pair> = [
     },
   },
   {
+    name: "Postgres",
+    left: { file: "docker-compose.yml", pattern: /image: postgres:(\S+)/ },
+    right: {
+      file: "deploy/preproduction/compose.yml",
+      pattern: /image: postgres:(\S+)/,
+    },
+  },
+  {
     name: "Playwright",
     left: {
       file: "docker-compose.yml",
