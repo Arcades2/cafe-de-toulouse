@@ -39,7 +39,7 @@ export async function signInAs(page: Page, email: string) {
 export async function useOwnClientAddress(context: BrowserContext) {
   const byte = () => Math.floor(Math.random() * 254) + 1;
   await context.setExtraHTTPHeaders({
-    "x-nf-client-connection-ip": `10.${byte()}.${byte()}.${byte()}`,
+    "x-real-ip": `10.${byte()}.${byte()}.${byte()}`,
   });
 }
 

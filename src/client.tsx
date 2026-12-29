@@ -6,7 +6,7 @@ import { startErrorReporting } from "@/platform/sentry.client";
 const errorHandlers = import.meta.env.SENTRY_DSN
   ? startErrorReporting({
       dsn: import.meta.env.SENTRY_DSN,
-      environment: import.meta.env.NETLIFY_CONTEXT,
+      environment: import.meta.env.SENTRY_ENVIRONMENT,
     })
   : {};
 

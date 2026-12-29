@@ -30,9 +30,6 @@
           {
             "context": "ci",
             "integration_id": 15368
-          },
-          {
-            "context": "netlify/cafe-de-toulouse/deploy-preview"
           }
         ]
       }

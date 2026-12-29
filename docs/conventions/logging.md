@@ -6,7 +6,7 @@ Server code logs with `log` from `@/platform/logger.server`: one event,
 `<feature>.<what happened, past tense>`, and its fields. Never `console.*`.
 
 Why: every line comes out as one JSON object with its level, request id and
-user, which is what makes it findable in the Netlify function log.
+user, which is what makes it findable in the server's log.
 
 ```ts
 log.info("comments.comment_added", { postId, commentId });
@@ -51,12 +51,13 @@ Check: none, it is an Invariant held by review. `redact` in the logger blanks
 ## The request carries the request id and the user
 
 `requestLoggingMiddleware` opens the request context: every line logged during
-the request gets `requestId` (Netlify's `x-nf-request-id`), and `userId` and
+the request gets `requestId`, which the app generates and never takes from a
+header, and `userId` and
 `impersonatorId` once `setRequestUser` has run. It also logs one
 `http.request` line (method, path without query string, status, `durationMs`).
 
-Why: one id ties every line of a request together, and to the request in the
-Netlify UI.
+Why: one id ties every line of a request together, and a client cannot choose
+it.
 
 ```ts
 setRequestUser({

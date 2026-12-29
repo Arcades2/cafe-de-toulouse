@@ -11,14 +11,14 @@ services:
       - "3000:3000"
     command: pnpm dev
     environment:
-      # The Netlify deploy context a local run stands for: vite.config.ts
-      # freezes it into the bundle, and it turns MSW on (src/mocks/).
-      CONTEXT: dev
+      # Read at startup. Turns MSW on (src/mocks/); only `production` is
+      # production.
+      APP_ENV: local
       DB_URL: postgres://app:app@db:5432/app
       # Every email goes to Mailpit locally (http://localhost:8025).
       SMTP_URL: smtp://mailpit:1025
       MAILPIT_URL: http://mailpit:8025
-      # Local only: each Netlify context sets its own secret.
+      # Local only: each environment sets its own secret.
       BETTER_AUTH_SECRET: local-secret-never-used-outside-compose
     depends_on:
       db:

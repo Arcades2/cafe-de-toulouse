@@ -14,6 +14,7 @@
 | `mocks/`                               | `platform/`, `lib/`                                                           |
 | `start.ts`, `router.tsx`, `client.tsx` | `middleware/`, `platform/`, `lib/`, `ui/`, the components Start mounts        |
 | `server.ts`                            | the same, plus `mocks/`                                                       |
+| `node-server.ts`                       | `platform/`                                                                   |
 | `src/test/`                            | anything                                                                      |
 
 Only tests import `src/test/`; only `server.ts` and tests import `mocks/`.

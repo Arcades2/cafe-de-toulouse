@@ -1,19 +1,20 @@
-import { setupServer } from "msw/node";
-import { env } from "@/platform/env.server";
 import { log } from "@/platform/logger.server";
-import { type MockedApi, mockedApis } from "./apis";
+import type { MockedApi } from "./apis";
 
-export function startMocks({
-  context = env.NETLIFY_CONTEXT,
-  apis = mockedApis,
+export async function startMocks({
+  context,
+  loadApis = importMockedApis,
 }: {
-  context?: string;
-  apis?: Record<string, MockedApi>;
-} = {}) {
+  context: string | undefined;
+  loadApis?: () => Promise<Record<string, MockedApi>>;
+}) {
   if (context === undefined || !mockedContexts.includes(context)) {
     return;
   }
-  const enabledApis = Object.entries(apis).filter(([, api]) => api.enabled);
+  const { setupServer } = await import("msw/node");
+  const enabledApis = Object.entries(await loadApis()).filter(
+    ([, api]) => api.enabled,
+  );
   if (enabledApis.length === 0) {
     return;
   }
@@ -24,8 +25,9 @@ export function startMocks({
   return server;
 }
 
-const mockedContexts: ReadonlyArray<string> = [
-  "deploy-preview",
-  "branch-deploy",
-  "dev",
-];
+async function importMockedApis(): Promise<Record<string, MockedApi>> {
+  const { mockedApis } = await import("./apis");
+  return mockedApis;
+}
+
+const mockedContexts: ReadonlyArray<string> = ["preproduction", "local"];

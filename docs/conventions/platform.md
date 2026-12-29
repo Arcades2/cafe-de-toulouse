@@ -21,26 +21,50 @@ Vitest sets (`VITEST_POOL_ID`, `MAILPIT_URL`, `SMTP_URL`) under a
 `biome-ignore`. The `.server`
 suffix makes Start refuse the module in a client bundle.
 
-## The deploy context is frozen at build time
+## The environment is read when the server starts
 
-Netlify sets `CONTEXT`, `URL` and `DEPLOY_PRIME_URL` during the build only,
-and `NODE_ENV` is always `"production"` in a build. `vite.config.ts` freezes
-`CONTEXT` into the bundle as `process.env.NETLIFY_CONTEXT`; read it as
-`env.NETLIFY_CONTEXT`, or `isProduction` (`src/client.tsx`, which has no `env`,
-reads `import.meta.env.NETLIFY_CONTEXT`). Treat any other value, absent
-included, as not production. It freezes the app's public URL the same way, as
-`env.SITE_URL`: the primary domain in production, the deploy's own URL on a
-preview or a branch deploy, absent locally.
+`APP_ENV` says where the app runs: `production`, `preproduction` or `local`
+(the compose). Read it as `env.APP_ENV`, or `isProduction`. Treat any other
+value, absent included, as not production. `env.SITE_URL` is the app's public
+URL, absent locally. `NODE_ENV` tells nothing: it is `"production"` in every
+build.
 
-Why: the runtime cannot tell a deploy preview from production otherwise, and
-failing closed keeps previews out of search engines and mocks out of
-production.
+The server refuses to start when a variable is missing or malformed:
+`src/node-server.ts` loads `env` before it listens.
+
+Why: one build runs in production and in pre-production, and failing closed
+keeps pre-production out of search engines and mocks out of production.
 
 ```ts
 if (!isProduction) {
   setResponseHeader("X-Robots-Tag", "noindex");
 }
 ```
+
+Only what the browser needs is frozen by the build, since it has no
+environment: `SENTRY_DSN` and `SENTRY_ENVIRONMENT`, which `vite.config.ts`
+puts in `import.meta.env` for `src/client.tsx`.
+
+Check: `e2e/server.spec.ts`.
+
+## The server is a Node process built by Nitro
+
+`make build` writes `.output/`, which needs no `node_modules` from the repo:
+`node .output/server/index.mjs` serves the app and its assets on `PORT` (3000
+by default). `src/node-server.ts` holds Nitro's server options and
+`src/server.ts` the app.
+
+A package that loads files next to its own code (a `.wasm`, a native binary)
+breaks once bundled: add it to `traceDeps` in `vite.config.ts`, which copies it
+to `.output/server/node_modules` instead.
+
+Why: every page answered 500 when MSW was bundled without its `.wasm` file.
+
+```ts
+nitro({ traceDeps: ["msw*", "@mswjs/*"] });
+```
+
+Check: the e2e tests run on this server (`docs/conventions/tests.md`).
 
 ## One database client, one `Db` and one `Tx`
 
@@ -124,26 +148,17 @@ make db-migrate
 
 ## Pre-production never touches production's database
 
-A `release/*` branch is deployed as pre-production, a Netlify branch deploy.
-It runs on its own Postgres: its `DB_URL` is never production's. Nothing
-copies production's data to it or migrates it yet; the deploy script will
-(#34).
+A `release/*` branch is deployed as pre-production (`APP_ENV=preproduction`).
+It runs on its own Postgres: its `DB_URL` is never production's, and its
+`BETTER_AUTH_SECRET` is its own. Leave `RESEND_API_KEY` out: a copy of
+production holds real users' addresses, and without the key no email leaves.
+Nothing copies production's data to it or migrates it yet; the deploy script
+will (#34).
 
 Why: a release's migrations are tried away from production, so one that fails
 or destroys rows does it there.
 
 Check: none; whoever sets `DB_URL` holds it until the deploy script does.
-
-Set it up once per site:
-
-- add `release/*` to the branch deploys (Project configuration > Developer
-  settings > Continuous deployment > Branches and deploy contexts);
-- set `DB_URL` and `BETTER_AUTH_SECRET` in the branch deploys context, with
-  their own values. Leave `RESEND_API_KEY` out: a copy of production holds
-  real users' addresses, and without the key no email leaves.
-
-In the URL, `/` and `.` become `-`: `release/1.2.0` is
-`https://release-1-2-0--<site>.netlify.app`.
 
 ## The dev seed fills an empty local database
 
@@ -165,18 +180,24 @@ make db-seed
 
 ## Work after the response goes through `runInBackground`
 
-`runInBackground(task)` (`@/platform/background.server`) hands a promise to
-Netlify's `waitUntil`, which keeps the function alive until it settles; under
-`vite dev` and in tests the task just runs. The task handles its own errors.
+`runInBackground(task)` (`@/platform/background.server`) lets a promise run
+after the response and keeps track of it. When the server is told to stop
+(`SIGTERM`), it refuses new requests, finishes those under way, waits for the
+running tasks, then exits: 30 s at most in all, after which what still runs is
+abandoned and logged (`app.background_tasks_abandoned`). The task handles its
+own errors.
 
 Why: an email or an `afterCommit` effect must not delay the response, and a
-bare floating promise may be cut off when the function returns.
+bare floating promise is cut off when a deploy stops the server.
 
 ```ts
 runInBackground(
   sendDigest().catch((error) => log.error("digest.send_failed", error)),
 );
 ```
+
+Check: `src/test/platform/background.server.test.ts` and
+`e2e/server.spec.ts`; nothing catches a bare promise.
 
 ## One `Mailer`, chosen by the env
 
@@ -187,12 +208,11 @@ adapters implement it: `createResendMailer` (Resend's HTTP API) when
 neither set, the app starts and every send fails with a logged error. Code
 sends through `sendEmail` (`docs/conventions/emails.md`), never an adapter.
 
-Why: Netlify Functions cannot open outbound SMTP connections, and locally
-nothing should reach a real inbox. One interface keeps the rest of the app
+Why: locally nothing should reach a real inbox. One interface keeps the rest of the app
 unaware of which one runs.
 
 ```sh
-# Netlify site settings, production and deploy previews
+# production
 RESEND_API_KEY=re_…
 MAIL_FROM="My app <noreply@example.com>"
 ```
@@ -201,14 +221,14 @@ MAIL_FROM="My app <noreply@example.com>"
 
 `BETTER_AUTH_SECRET` (32 characters or more, `openssl rand -base64 32`) signs
 better-auth's cookies and tokens: the app does not start without it. Set a
-different one per Netlify context; the compose sets a local one.
+different one per environment; the compose sets a local one.
 `AUTH_SIGN_UP=false` closes sign-up.
 
-Why: a secret shared between a preview and production would let a cookie
+Why: a secret shared between pre-production and production would let a cookie
 signed on one be trusted by the other.
 
 ```sh
-# Netlify site settings, one value per context
+# one value per environment
 BETTER_AUTH_SECRET=…
 ```
 
@@ -218,16 +238,15 @@ BETTER_AUTH_SECRET=…
 Google Cloud console, turn on "Continue with Google" on the sign-in and
 sign-up pages; with either one missing, the button is not shown. Register
 `<SITE_URL>/api/auth/callback/google` as a redirect URI of the client, one per
-URL that offers it: production, and only the previews you register.
+URL that offers it.
 `AUTH_SIGN_UP=false` closes Google sign-up too. The compose sets neither, and
 the e2e tests never use Google.
 
-Why: Google refuses a redirect URI it does not know, and a deploy preview's
-URL changes with every deploy. Leave the variables unset in the deploy
-previews context rather than show a button that fails.
+Why: Google refuses a redirect URI it does not know. Leave the variables unset
+where the URL is not registered rather than show a button that fails.
 
 ```sh
-# Netlify site settings, production context
+# production
 GOOGLE_CLIENT_ID=….apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=…
 ```
@@ -236,9 +255,10 @@ GOOGLE_CLIENT_SECRET=…
 
 With `SENTRY_DSN` set, errors are sent to Sentry from the server and the
 browser; without it the SDK is not even loaded, and the client bundle has
-none of it. Set it for the builds and the functions scopes: the server reads
-it at runtime, the client gets it frozen at build time. `NETLIFY_CONTEXT` is
-the Sentry environment.
+none of it. Set it for the build and for the server: the server reads it when
+it starts, the client gets it frozen at build time. The Sentry environment is
+`APP_ENV` on the server and `SENTRY_ENVIRONMENT`, read by the build, in the
+browser: give both the same value.
 
 Never call the SDK outside `src/platform/sentry.server.ts` and
 `src/platform/sentry.client.ts`. Server code reports by logging:
@@ -260,12 +280,12 @@ carry their release, the commit. A refused upload fails the build.
 
 Why: one place decides what leaves for a third party. The event is sent
 through `runInBackground`, so an error never delays the response; the SDK's
-own `wrapFetchWithSentry` would hold it for up to 2 s on Netlify.
+own `wrapFetchWithSentry` may hold it for up to 2 s.
 
 ```sh
-# Netlify site settings
-SENTRY_DSN=https://…@….ingest.sentry.io/…   # builds and functions
-SENTRY_AUTH_TOKEN=…                         # builds only, secret
+SENTRY_DSN=https://…@….ingest.sentry.io/…   # build and server
+SENTRY_ENVIRONMENT=production               # build only
+SENTRY_AUTH_TOKEN=…                         # build only, secret
 SENTRY_ORG=…
 SENTRY_PROJECT=…
 ```
@@ -278,7 +298,7 @@ Valibot and throws on anything unexpected. What a failure means for the user is
 decided in the domain, not here.
 
 Why: the mock and the caller share one URL, so MSW cannot miss a request; a
-slow API fails within seconds instead of holding the function; and one Feature
+slow API fails within seconds instead of holding the request; and one Feature
 may let the action through where another refuses it.
 
 ```ts

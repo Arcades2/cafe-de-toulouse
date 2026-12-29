@@ -2,14 +2,12 @@
 
 ## E2E tests drive a local production build
 
-`make test-e2e` builds the app for production, serves it with
-`vite preview` and runs `e2e/*.spec.ts` against it. Never point them at the
-dev server or at a deploy preview. One spec per critical journey.
+`make test-e2e` builds the app for production, starts the Node server it
+built (`.output/server/index.mjs`) and runs `e2e/*.spec.ts` against it. Never point them at the
+dev server or at a deployed site. One spec per critical journey.
 
-Why: the production build is what Netlify ships, and the dev server
-differs from it (on-demand compilation, dev-only code paths). The compose sets
-`CONTEXT=dev`, the Netlify deploy context a local build stands for, since
-Netlify sets `CONTEXT` only on its own builds.
+Why: this server is what ships, and the dev server differs from it (on-demand
+compilation, dev-only code paths). It runs with the compose's `APP_ENV=local`.
 
 ```ts
 // e2e/smoke.spec.ts
@@ -27,8 +25,12 @@ runs on its own database, `app_e2e`, which `e2e/global-setup.ts` recreates
 and migrates once per run, and sends its emails to Mailpit. Tests never reset
 it: each one creates its data with unique values (`uniqueAddress()`) and looks
 only at it. A test that signs in calls `useOwnClientAddress(context)` of
-`e2e/accounts.ts` in its `beforeEach`, so the rate limit counts each test
-apart.
+`e2e/accounts.ts` in its `beforeEach`, which sends its own `X-Real-IP`, so the
+rate limit counts each test apart.
+
+A test about the server itself (its environment, its shutdown) starts another
+one with the `startServer` fixture of `e2e/server.ts`, with its own variables,
+and calls it with `fetch`.
 
 A test that needs a signed-in user creates one with `createAccount()` (a
 verified user with a password, written to `app_e2e` by the factories of

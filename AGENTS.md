@@ -13,8 +13,8 @@ command runs in the `app` container through `make`.
 - `make typecheck`: TypeScript
 - `make test`: Vitest, unit and integration (on the compose Postgres and Mailpit)
 - `make test-unit`: Vitest, unit tests only, without the database
-- `make test-e2e`: Playwright on a local production build
-- `make build`: production build for Netlify
+- `make test-e2e`: Playwright on the Node server of a local production build
+- `make build`: production build, a Node server in `.output/`
 - `make shell`: a shell in the `app` container
 - `make db-generate`: regenerate better-auth's tables and write a migration for the schema's changes
 - `make db-migrate`: apply the migrations to the local database
@@ -33,8 +33,8 @@ versions are pinned exactly and must be ~3 days old (`pnpm-workspace.yaml`).
 
 Each one fails `make lint`, unless marked otherwise.
 
-- Node's version in the `Dockerfile` equals `netlify.toml`'s, and the
-  Playwright image equals `@playwright/test` (`docs/conventions/dependencies.md`).
+- The Playwright image equals `@playwright/test`
+  (`docs/conventions/dependencies.md`).
 - Imports follow the layer direction, relative imports reach siblings
   only (`docs/conventions/imports.md`).
 - Each `domain/` file imports only what its kind allows, and readers and

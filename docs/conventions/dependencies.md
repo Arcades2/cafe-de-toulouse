@@ -6,9 +6,6 @@ from the default branch: a change to `renovate.json` takes effect once it is
 on `main`. `prHourlyLimit` is off: at the default of 2 PRs an hour, the weekly
 window closes before most updates get theirs.
 
-Deno only gets digest updates: Renovate cannot read a version in its
-`bin-2.9.5` tag. Bump it by hand, once the reason in the `Dockerfile` is gone.
-
 ## A version is exact and 3 days old
 
 Add a package with `pnpm add <pkg>` in `make shell`. Pin images and actions by
@@ -57,8 +54,8 @@ Check: none, held by review.
 
 Put them in one group of `packageRules`, whatever file declares them:
 
-- **node**: the `Dockerfile` image, `NODE_VERSION` in `netlify.toml` and
-  `@types/node`. Read as Node versions, so only LTS majors come up;
+- **node**: the `Dockerfile` image and `@types/node`. Read as Node versions, so
+  only LTS majors come up;
 - **playwright**: `@playwright/test` and the browsers' image.
 
 Why: apart, a PR for one side of a pair fails `make lint`, and types of
@@ -73,8 +70,8 @@ other joins.
 }
 ```
 
-Check: `scripts/checks/versions.ts`, for the Dockerfile and `netlify.toml`,
-and for Playwright. `@types/node` is not checked.
+Check: `scripts/checks/versions.ts`, for Playwright. `@types/node` is not
+checked.
 
 ## Setting up a repo
 

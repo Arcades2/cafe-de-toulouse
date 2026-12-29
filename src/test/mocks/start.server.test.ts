@@ -22,8 +22,11 @@ const apis = {
 
 const started: Array<SetupServer> = [];
 
-function start(context: string | undefined) {
-  const server = startMocks({ context, apis });
+async function start(context: string | undefined) {
+  const server = await startMocks({
+    context,
+    loadApis: () => Promise.resolve(apis),
+  });
   if (server) {
     started.push(server);
   }
@@ -37,10 +40,10 @@ afterEach(() => {
 });
 
 describe("startMocks", () => {
-  test.each(["dev", "deploy-preview", "branch-deploy"])(
+  test.each(["local", "preproduction"])(
     "answers with the enabled handlers in %s",
     async (context) => {
-      start(context);
+      await start(context);
 
       const response = await fetch(pingUrl);
 
@@ -48,25 +51,33 @@ describe("startMocks", () => {
     },
   );
 
-  test.each(["production", undefined, "", "Dev", "staging"])(
-    "starts nothing in context %j",
-    (context) => {
-      expect(start(context)).toBeUndefined();
+  test.each(["production", undefined, "", "Local", "staging"])(
+    "loads nothing in context %j",
+    async (context) => {
+      let loaded = false;
+      const loadApis = () => {
+        loaded = true;
+        return Promise.resolve(apis);
+      };
+
+      await expect(startMocks({ context, loadApis })).resolves.toBeUndefined();
+      expect(loaded).toBe(false);
     },
   );
 
-  test("leaves out the handlers of a disabled API", () => {
-    const server = start("dev");
+  test("leaves out the handlers of a disabled API", async () => {
+    const server = await start("local");
 
     expect(server?.listHandlers()).toHaveLength(1);
   });
 
-  test("starts nothing when no API is enabled", () => {
-    expect(
+  test("starts nothing when no API is enabled", async () => {
+    await expect(
       startMocks({
-        context: "dev",
-        apis: { ping: { ...apis.ping, enabled: false } },
+        context: "local",
+        loadApis: () =>
+          Promise.resolve({ ping: { ...apis.ping, enabled: false } }),
       }),
-    ).toBeUndefined();
+    ).resolves.toBeUndefined();
   });
 });
