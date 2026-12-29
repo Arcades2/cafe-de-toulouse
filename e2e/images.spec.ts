@@ -1,5 +1,6 @@
-import { readdir } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, utimes } from "node:fs/promises";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
 import { createElement } from "react";
@@ -8,6 +9,7 @@ import { ResponsiveImage } from "@/components/responsive-image";
 import { plainImage, sidewaysPhoto } from "@/test/image-files";
 import { databaseUrl, e2eDatabaseUrl, query } from "./database";
 import { test } from "./fixtures";
+import { runCommand } from "./image";
 import { e2eImagesDirectory, importImage } from "./imported-images";
 
 test("an imported image is served in three sizes, for good, without its metadata", async ({
@@ -141,6 +143,93 @@ test("an import the database refuses fails and gives no URL", async () => {
   expect(code).toBe(1);
   expect(output).toContain("images.import_command_failed");
   expect(id).toBe("");
+});
+
+test("a deleted image is gone from the site, the database and the disk", async ({
+  baseURL,
+}) => {
+  const photo = await plainImage().jpeg().toBuffer();
+  const { id } = await importImage(photo);
+  const { id: otherId } = await importImage(photo);
+  const path = `/images/${id}/480.webp`;
+  expect(await rawStatus(`${baseURL}`, path)).toBe(200);
+  const env = { DB_URL: e2eDatabaseUrl, IMAGES_DIR: e2eImagesDirectory };
+
+  expect((await runCommand("delete-image", [id], { env })).code).toBe(0);
+
+  expect(await rawStatus(`${baseURL}`, path)).toBe(404);
+  expect(
+    await query(
+      e2eDatabaseUrl,
+      `select id from images where id in ('${id}', '${otherId}')`,
+    ),
+  ).toEqual([{ id: otherId }]);
+  expect(await readdir(e2eImagesDirectory)).not.toContain(id);
+  expect(await rawStatus(`${baseURL}`, `/images/${otherId}/480.webp`)).toBe(
+    200,
+  );
+  const again = await runCommand("delete-image", [id], { env });
+  expect(again.code).toBe(1);
+  expect(again.output).toContain("No image has this id.");
+});
+
+test("delete-image takes one id, never a path", async () => {
+  const env = { DB_URL: e2eDatabaseUrl, IMAGES_DIR: e2eImagesDirectory };
+  const id = crypto.randomUUID();
+
+  const runs = await Promise.all(
+    [[], [".."], [`${id}/..`], [id, id]].map((args) =>
+      runCommand("delete-image", args, { env }),
+    ),
+  );
+
+  for (const { code, output } of runs) {
+    expect(code).toBe(1);
+    expect(output).toContain("images.delete_command_failed");
+  }
+});
+
+test("delete-image fails when files are left on the disk", async () => {
+  const { id } = await importImage(await plainImage().jpeg().toBuffer());
+  await chmod(join(e2eImagesDirectory, id), 0o500);
+
+  const { code, output } = await runCommand("delete-image", [id], {
+    env: { DB_URL: e2eDatabaseUrl, IMAGES_DIR: e2eImagesDirectory },
+  });
+
+  await chmod(join(e2eImagesDirectory, id), 0o700);
+  expect(code).toBe(1);
+  expect(output).toContain("db.after_commit_failed");
+  expect(output).toContain("some of its files remain");
+});
+
+test("delete-orphaned-images deletes the old folders the database does not know", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "orphans-"));
+  const env = { DB_URL: e2eDatabaseUrl, IMAGES_DIR: directory };
+  const { id } = await importImage(await plainImage().jpeg().toBuffer(), env);
+  const [orphan, recent] = [crypto.randomUUID(), crypto.randomUUID()];
+  await mkdir(join(directory, orphan));
+  await mkdir(join(directory, recent));
+  const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60 * 1000);
+  await utimes(join(directory, orphan), twoDaysAgo, twoDaysAgo);
+  await utimes(join(directory, id), twoDaysAgo, twoDaysAgo);
+
+  const unreachable = await runCommand("delete-orphaned-images", [], {
+    env: { ...env, DB_URL: "postgres://app:app@localhost:1/app" },
+  });
+  const mistyped = await runCommand("delete-orphaned-images", ["--dry"], {
+    env,
+  });
+  expect([unreachable.code, mistyped.code]).toEqual([1, 1]);
+  expect(await readdir(directory)).toHaveLength(3);
+
+  const { code, output } = await runCommand("delete-orphaned-images", [], {
+    env,
+  });
+  expect(code).toBe(0);
+  expect(output).toBe(`${orphan}\n`);
+  expect((await readdir(directory)).sort()).toEqual([id, recent].sort());
+  await rm(directory, { recursive: true });
 });
 
 function rawStatus(baseURL: string, path: string) {

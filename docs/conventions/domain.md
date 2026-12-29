@@ -199,7 +199,8 @@ await publishPost(tx, author.id, v.parse(postTargetSchema, { postId }));
 same date.
 
 Three operations leave a parameter out. One whose rule does not depend on who
-acts takes no user id: `deleteAnyComment`, gated by `comment:delete-any`. One
+acts takes no user id: `deleteAnyComment`, gated by `comment:delete-any`, or
+`deleteImage`, whose caller decides. One
 that only other operations call takes ids they have already validated, not a
 schema's output: `markPostCommented(tx, postId)`. One that asks an outside API
 before the write takes no `tx`: `refuseSpam` (last section).
@@ -262,6 +263,25 @@ await runInTransaction((tx) => createImage(tx, stored));
 ```
 
 Check: `src/test/domain/images/` and `e2e/images.spec.ts`.
+
+## A content deletes its Image with it
+
+An operation that deletes a content, or gives it another photo, also calls
+`deleteImage(tx, afterCommit, target)`, after the write that drops the foreign
+key to the image. It deletes the row in the transaction, and the files once it
+commits. Never delete files from an operation of another Feature.
+
+Why: an image belongs to one content, so nothing else needs it, and a
+transaction that fails must leave both the row and the files (ADR 0009).
+
+```ts
+await deleteImage(tx, afterCommit, v.parse(imageTargetSchema, { imageId }));
+```
+
+`deleteOrphanedFiles(executor)` cleans up what failed saves left. It writes no
+row, so it takes `db` and holds no transaction open while it deletes files.
+
+Check: `src/test/domain/images/operations/`.
 
 ## A server function calls one operation that writes
 
