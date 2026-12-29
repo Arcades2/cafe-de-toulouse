@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import pg from "pg";
 import { describe, expect, test, vi } from "vitest";
 import { createDatabase, type Db } from "@/platform/db/database.server";
 import { captureLog } from "@/test/capture-log";
@@ -28,10 +29,18 @@ async function connectionPid(db: Db) {
   const [row] = await db
     .select({ pid: sql<number>`pid` })
     .from(sql`pg_backend_pid() as pid`);
-  return row?.pid;
+  if (!row) {
+    throw new Error("Postgres returned no backend pid.");
+  }
+  return row.pid;
 }
 
-async function terminateConnection(pid: number | undefined) {
-  const db = createDatabase(databaseUrl("postgres"), captureLog().log);
-  await db.execute(sql`select pg_terminate_backend(${pid})`);
+async function terminateConnection(pid: number) {
+  const client = new pg.Client({ connectionString: databaseUrl("postgres") });
+  await client.connect();
+  try {
+    await client.query("select pg_terminate_backend($1)", [pid]);
+  } finally {
+    await client.end();
+  }
 }

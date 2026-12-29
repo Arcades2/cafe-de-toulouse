@@ -108,13 +108,14 @@ Change the schema, then `make db-generate`: it regenerates better-auth's
 tables and writes a SQL migration under `migrations/`. Commit it.
 `make db-migrate` applies it locally. `make reset` drops the local database
 and replays every migration. Never `drizzle-kit push`, and never run
-`make db-migrate` against a hosted database.
+`make db-migrate` against a hosted database: applying them there comes with
+the production image (#29).
 
 Once `main` has deployed a migration to production, never regenerate it:
 write a new one.
 
-Why: production and pre-production run exactly the SQL that was reviewed, and
-integration tests migrate with the same files.
+Why: every database runs exactly the SQL that was reviewed, and integration
+tests migrate with the same files.
 
 ```sh
 make db-generate
@@ -124,38 +125,25 @@ make db-migrate
 ## Pre-production never touches production's database
 
 A `release/*` branch is deployed as pre-production, a Netlify branch deploy.
-Netlify gives every Git branch it deploys its own database branch, copied from
-production's on its first deploy, and applies the migrations there. All the
-deploys of a Git branch share it: pre-production and the deploy preview of the
-pull request from `release/*` into `main` run on the same one. Only a
-production deploy reaches production's database. Never give pre-production
-production's `DB_URL`: it would bypass this.
+It runs on its own Postgres: its `DB_URL` is never production's. Nothing
+copies production's data to it or migrates it yet; the deploy script will
+(#34).
 
-Why: a release's migrations are tried on a copy before the merge, so one that
-fails or destroys rows does it there.
+Why: a release's migrations are tried away from production, so one that fails
+or destroys rows does it there.
 
-Check: none in this repo; Netlify holds it.
+Check: none; whoever sets `DB_URL` holds it until the deploy script does.
 
 Set it up once per site:
 
 - add `release/*` to the branch deploys (Project configuration > Developer
   settings > Continuous deployment > Branches and deploy contexts);
-- set `BETTER_AUTH_SECRET` in the branch deploys context, with its own value.
-  Leave `RESEND_API_KEY` out: the copy holds real users' addresses, and
-  without the key no email leaves.
+- set `DB_URL` and `BETTER_AUTH_SECRET` in the branch deploys context, with
+  their own values. Leave `RESEND_API_KEY` out: a copy of production holds
+  real users' addresses, and without the key no email leaves.
 
 In the URL, `/` and `.` become `-`: `release/1.2.0` is
 `https://release-1-2-0--<site>.netlify.app`.
-
-Delete the branch's database once the release is on `main`, since the copy
-outlives it. Delete it earlier to start again from production's data: the next
-deploy of the branch makes a new copy and replays the migrations production
-lacks. What was entered there is lost.
-
-```sh
-netlify api deleteSiteDatabaseBranch \
-  --data '{"site_id":"<site id>","branch_id":"release/1.2.0"}'
-```
 
 ## The dev seed fills an empty local database
 
