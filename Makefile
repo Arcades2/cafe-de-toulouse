@@ -1,14 +1,17 @@
 # Every target wraps docker compose, so the host needs only Docker, make and
 # git, and CI calls the same targets. A target that runs project code calls
-# one package.json script; install, dev, down and shell drive pnpm or compose.
+# one package.json script; install, dev, down, shell, image and start drive pnpm,
+# compose or the production image.
 # rulesets is the exception: it runs on the host and needs gh, logged in.
 COMPOSE = docker compose
 # CI passes through when set, so tools see they run on GitHub Actions.
 RUN = $(COMPOSE) run --rm --no-deps -e CI app
 # The same, with the db service started and healthy first.
 RUN_DB = $(COMPOSE) run --rm -e CI app
+# The production image, with the db and mailpit services.
+RUN_IMAGE = $(COMPOSE) run --rm
 
-.PHONY: install dev down shell build lint format typecheck test test-unit test-e2e db-generate db-migrate db-seed reset rulesets
+.PHONY: install dev down shell build image start lint format typecheck test test-unit test-e2e test-image db-generate db-migrate db-seed reset rulesets
 
 install:
 	$(RUN) pnpm install --frozen-lockfile
@@ -24,6 +27,16 @@ shell:
 
 build:
 	$(RUN) pnpm build
+
+# The production image, as CI builds it but without Sentry.
+image:
+	$(COMPOSE) build production
+
+# Runs the production image on the local database, once migrated, on
+# http://localhost:3000. Not next to `make dev`: they share the port.
+start: image
+	$(RUN_IMAGE) production node server/commands/migrate.mjs
+	$(RUN_IMAGE) --publish 3000:3000 production
 
 lint:
 	$(RUN) pnpm lint
@@ -41,11 +54,16 @@ test:
 test-unit:
 	$(RUN) pnpm test:unit
 
-# Builds for production, serves the build on its own database and drives the
-# browsers of the playwright service. Emails land in Mailpit.
-test-e2e:
+# Builds the production image, then tests it.
+test-e2e: image test-image
+
+# The e2e tests on the production image already built. The runner works inside
+# the image, with the repo mounted beside the app: it serves the image's app on
+# its own database and drives the browsers of the playwright service. Emails
+# land in Mailpit.
+test-image:
 	$(COMPOSE) up --detach --wait playwright
-	$(RUN_DB) pnpm test:e2e
+	$(RUN_IMAGE) -e CI --volume "$(CURDIR):/repo" --workdir /repo production node --run test:e2e
 
 # Regenerates better-auth's tables, then writes a migration for whatever the
 # schema changed. Never `drizzle-kit push`.

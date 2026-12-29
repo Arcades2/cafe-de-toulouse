@@ -8,6 +8,12 @@ Why the code does what its names cannot say, by file.
 - `src/middleware/noindex.ts`: everything but production stays out of search
   engines (pre-production, local builds). Fail-safe: an unknown `APP_ENV` is
   not production.
+- `src/platform/health.server.ts`: `src/server.ts` answers `/health` itself,
+  before the router: the check needs neither a locale nor a CSRF check, and a
+  monitor that calls it every minute would fill the log with `http.request`
+  lines. The 5 s limit covers a Postgres that accepts the connection and never
+  answers. A failure is a `warn`: the monitor sends the alert, and an `error`
+  would send one to Sentry at every call.
 - `src/platform/background.server.ts`: a task runs after the response, and
   the server waits for it before it exits. The task handles its own errors: a
   rejection it lets through is an unhandled rejection, not swallowed here.
@@ -47,6 +53,21 @@ Why the code does what its names cannot say, by file.
     redirect URI is `<SITE_URL>/api/auth/callback/google`.
   - `SENTRY_DSN`: turns Sentry on. Public: the browser gets it too, frozen into
     its bundle by `vite.config.ts`.
+- `scripts/commands/migrate.ts`: `drizzle-orm` applies every pending migration
+  in one transaction; `drizzle-kit` stays out of the image. `migrations` is
+  read from the working directory, `/app` in the image. `--pending` exits with
+  20, so that a failure (1) is never taken for an answer. It logs through `log`,
+  which blanks the values Postgres quotes in an error.
+- `vite.commands.config.ts`: a build apart, since Nitro bundles one server. It
+  bundles every package, since what Nitro leaves in `server/node_modules`
+  varies: a build with `SENTRY_AUTH_TOKEN` bundles Sentry and leaves none there.
+  It writes under `.output/server/`, from where a command would still find a
+  package forced there by `traceDeps`, such as one with a native binary.
+- `Dockerfile.production.dockerignore`: lists what the build reads rather than
+  what it must not: a file with a secret cannot slip in.
+- `docker-compose.yml`, `browsers`: an internal network. On `main` and
+  `release/*` the image tested has the Sentry DSN in its browser code, and the
+  errors of the tests must not reach Sentry.
 - `scripts/db/reset.ts` drops and recreates the local database, and
   `make reset` replays every migration; `scripts/db/seed.ts` fills it
   (`make db-seed`). Both refuse any database but the compose one, so they
@@ -74,7 +95,9 @@ Why the code does what its names cannot say, by file.
 - `src/lib/error-reporting.ts`: shared by the server and the browser, so both
   send the same things.
 - `vite.config.ts`: Sentry's plugin comes last and only with
-  `SENTRY_AUTH_TOKEN`; its instrumentation of the app's code is off.
+  `SENTRY_AUTH_TOKEN`; its instrumentation of the app's code is off. Its
+  `errorHandler` throws: by default a refused upload is only logged, and the
+  release ships without source maps.
   `define` freezes what the browser reads of the environment, which it lacks.
   `traceDeps` copies MSW instead of bundling it: bundled, it misses its
   `.wasm` file and every page answers 500.

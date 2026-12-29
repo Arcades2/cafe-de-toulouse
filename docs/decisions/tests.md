@@ -9,9 +9,14 @@ Why the code does what its names cannot say, by file.
   limit buckets.
 - `e2e/database.ts`, `e2e/global-setup.ts`: the e2e database lives on the
   compose Postgres, next to the dev one, which the e2e server never touches.
-  It is recreated with the migrations production runs, once per run. Tests
+  It is recreated and migrated by the image's own `migrate` command, once per
+  run. Tests
   never reset it: each one creates its own data with unique values and looks
   only at it.
+- `e2e/image.ts`: the runner works inside a container of the production image,
+  with the repo mounted beside the app, rather than next to it: a test can then
+  start as many servers and commands of the image as it needs, each with its own
+  environment, without giving the tests access to Docker.
 - `e2e/theme.spec.ts`: without the app's bundles, only the inline script in
   `<head>` can set the theme: what those pages show is the first paint.
 - `src/test/global-setup.ts`, `src/test/test-databases.ts`: the integration
