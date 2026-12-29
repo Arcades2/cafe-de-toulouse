@@ -10,7 +10,9 @@ ADR 0007 cached public pages because Netlify bills the database for the time it 
 - **Always on.** Neither the app nor the database sleeps, and the price does not depend on the number of visits: about 80 € a year, tax and daily backup included.
 - **No page cache.** Every visit renders from the database, so a change shows on the next request, for everyone. No CDN stands in front of the app, and no write has anything to purge. `runInTransaction` only commits, then runs the `afterCommit` effects (ADR 0004).
 
-The browser's query cache is another matter and stays (`docs/conventions/queries.md`): it belongs to one visitor's open page, and every mutation of that visitor refreshes it.
+Two caches are another matter and stay. The browser's query cache belongs to one visitor's open page, and by default a mutation of that visitor refreshes it (`docs/conventions/queries.md`). The session is read from its signed cookie for up to 5 minutes (`docs/conventions/permissions.md`).
+
+The cache is gone with this ADR; the move from Netlify to the server is delivered by the other tickets of #25.
 
 ## Considered Options
 
