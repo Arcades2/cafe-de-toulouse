@@ -67,6 +67,11 @@ Each one fails `make lint`, unless marked otherwise.
   own `DB_URL`; not tooled (`docs/conventions/platform.md`).
 - Logs carry ids, never what a user typed; not tooled (`docs/conventions/logging.md`).
 
+## The server
+
+`docs/deployment.md` is the runbook of what is done by hand on the server: first
+access, secrets, first admin, restoring a dump, rebuilding.
+
 ## Conventions
 
 Read the file of each zone you touch, before writing code there.

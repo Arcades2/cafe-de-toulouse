@@ -55,15 +55,15 @@ PRODUCTION_URL=https://new.lecafedetoulouse.fr
 
 Under `/srv/cafe`, readable by root only:
 
-| Path                                   | Content                                                                     |
-| -------------------------------------- | --------------------------------------------------------------------------- |
-| `secrets/production.env`               | the environment's secrets, written by hand                                  |
-| `production/compose.yml`, `.env`       | what runs now; the `.env` holds a copy of the secrets                       |
-| `production/images/`                   | the uploaded images, `/images` in the app (`IMAGES_DIR`), owned by uid 1000 |
-| `production/dumps/`                    | `before-migration-<date>-<commit>.dump`, the last 5                         |
-| `production/history`                   | a line per successful deploy: its date and commit                           |
-| `caddy/`                               | Caddy's `compose.yml` and `config/Caddyfile`                                |
-| `repo.git/`, `staging/`, `deploy.lock` | the deploy's own                                                            |
+| Path                                   | Content                                                                            |
+| -------------------------------------- | ---------------------------------------------------------------------------------- |
+| `secrets/production.env`               | the environment's secrets, written by hand                                         |
+| `production/compose.yml`, `.env`       | what runs now; the `.env` holds a copy of the secrets                              |
+| `production/images/`                   | the uploaded images, `/images` in the app (`IMAGES_DIR`), owned by uid 1000        |
+| `production/dumps/`                    | `before-migration-<date>-<commit>.dump`, the last 5; `nightly-<date>.dump`, 7 days |
+| `production/history`                   | a line per successful deploy: its date and commit                                  |
+| `caddy/`                               | Caddy's `compose.yml` and `config/Caddyfile`                                       |
+| `repo.git/`, `staging/`, `deploy.lock` | the deploy's own                                                                   |
 
 The database is the volume `cafe-production_db-data`, Caddy's certificates are
 `cafe-caddy_data`. The last 3 images deployed stay; only tags of the app's own
@@ -91,3 +91,63 @@ Why: Docker's published ports go around the firewall, and the app trusts
 `X-Real-IP`, which Caddy alone overwrites.
 
 Check: `deploy/test/ordinary.test.ts`.
+
+## `deploy/setup.sh` prepares the server, and changes nothing twice
+
+`sudo deploy/setup.sh <user> <user's public key file> <deploy public key file>`,
+from a copy of `deploy/` on the server, turns a new Debian into one ready for a
+deploy, and applies later changes. When and how to run it: `docs/deployment.md`.
+Every step compares with what is there before it writes, calls `changed` when it
+wrote, and must leave a second run saying `Nothing changed`.
+
+Never close a way in to the server before the key that replaces it has opened a
+session, and never reload SSH before `sshd -t` accepts its settings. What goes on
+the server is a file of `deploy/server/`, unless it holds the user's name or the
+version of Debian.
+
+It is not tested in CI. After a change, run it twice in a throwaway Debian
+container with systemd, never on your machine: it changes users, SSH and the
+firewall.
+
+Why: the server can be rebuilt from the repo, and a run on a live server is safe.
+
+| Installed on the server                                                                   | From                                      |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `/usr/local/lib/cafe/deploy.sh`                                                           | `deploy/deploy.sh`                        |
+| `/usr/local/lib/cafe/{remote,nightly-dump}.sh`                                            | `deploy/server/`                          |
+| `/etc/systemd/system/cafe-nightly-dump.{service,timer}`                                   | `deploy/server/`                          |
+| `/etc/apt/apt.conf.d/52cafe`                                                              | `deploy/server/unattended-upgrades.conf`  |
+| `/srv/cafe/secrets/<environment>.env`, once                                               | `deploy/server/<environment>.env.example` |
+| `/etc/ssh/sshd_config.d/00-cafe.conf`, `/etc/ssh/cafe-deploy-keys`, `/etc/sudoers.d/cafe` | the script                                |
+
+An example of secrets has names only. A new secret is added to it, and by hand to
+the server's file, which the script never replaces.
+
+## `deploy` can ask for the actions of `remote.sh`, and nothing else
+
+GitHub Actions logs in as `deploy`. Whatever it asks for, sshd runs
+`deploy/server/remote.sh`, as root through the one `sudo` rule `deploy` has, with
+the request as its only argument. An action is a branch of `main`, whose pattern
+matches the whole request and spells out each argument. Never evaluate the
+request, split it, or pass on a part no pattern matched.
+
+Why: whoever steals the key can deploy a commit of `main`, no more.
+
+```sh
+if [[ "$request" =~ ^deploy\ (production)\ ([0-9a-f]{40})$ ]]; then
+  run "$scripts/deploy.sh" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+```
+
+Check: `deploy/test/remote.test.ts`.
+
+## A dump every night
+
+At 3:00, `nightly-dump.sh` writes `production/dumps/nightly-<date>.dump`, then
+removes those of more than 7 days. It holds `deploy.lock`, as a deploy does, and
+waits 30 minutes at most for it. A failure removes nothing and is tried again twice.
+
+Why: it is what OVH's daily backup copies, and a half-written or missing dump must
+never cost an older one.
+
+Check: `deploy/test/nightly-dump.test.ts`, which also restores one with the
+commands of `docs/deployment.md`.
