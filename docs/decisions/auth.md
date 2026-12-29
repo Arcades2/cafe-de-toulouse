@@ -55,7 +55,7 @@ Why the code does what its names cannot say, by file.
 - A closed sign-up (`AUTH_SIGN_UP=false`) closes it to Google too: only an
   existing account, found by its address, signs in.
 - `baseURL` is where the links of auth emails point. Locally there is no
-  `SITE_URL`: the dev server (3000) and the e2e build (4173) both answer on
+  `SITE_URL`: the dev server (3000) and the e2e server (4173) both answer on
   localhost, and a call outside any request (the dev seed) falls back to the
   dev server.
 - A password reset signs the user out everywhere, like a change from the
@@ -81,9 +81,10 @@ Why the code does what its names cannot say, by file.
   that expires logs no stop: nothing runs at that moment.
 - An impersonation lasts one hour (better-auth's default) and is never
   extended. Then the admin signs in again.
-- The rate limit is stored in the database, so every function instance
-  counts the same attempts. It counts by Netlify's client address header;
-  locally there is none, and every request shares one bucket.
+- The rate limit is stored in the database, so a restart does not forget the
+  attempts. It counts by `X-Real-IP`, which Caddy always overwrites with the
+  client's address; locally there is none, and every request shares one
+  bucket.
 - `tanstackStartCookies` comes last among the plugins: it sets the cookies
   of server-side calls (`auth.api`) on the response.
 

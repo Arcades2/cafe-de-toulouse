@@ -47,7 +47,7 @@ describe("createErrorReporter", () => {
     const tasks: Array<Promise<unknown>> = [];
     const reportError = await createErrorReporter({
       dsn: sentryDsn(),
-      environment: "deploy-preview",
+      environment: "preproduction",
       background: (task) => tasks.push(task),
     });
 
@@ -65,7 +65,7 @@ describe("createErrorReporter", () => {
     expect(received).toHaveLength(1);
     const event = JSON.parse(received[0]?.split("\n")[2] ?? "");
     expect(event).toMatchObject({
-      environment: "deploy-preview",
+      environment: "preproduction",
       user: { id: "u1" },
       tags: {
         event: "http.unexpected_error",
@@ -82,7 +82,7 @@ describe("createErrorReporter", () => {
     const tasks: Array<Promise<unknown>> = [];
     const reportError = await createErrorReporter({
       dsn: sentryDsn(),
-      environment: "deploy-preview",
+      environment: "preproduction",
       background: (task) => tasks.push(task),
     });
     received.length = 0;

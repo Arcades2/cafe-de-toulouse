@@ -6,17 +6,6 @@
   "prHourlyLimit": 0,
   "platformAutomerge": true,
   "automergeStrategy": "squash",
-  "customManagers": [
-    {
-      "description": "Node's version on Netlify",
-      "customType": "regex",
-      "managerFilePatterns": ["/^netlify\\.toml$/"],
-      "matchStrings": ["NODE_VERSION = \"(?<currentValue>[^\"]+)\""],
-      "depNameTemplate": "node",
-      "datasourceTemplate": "node-version",
-      "versioningTemplate": "node"
-    }
-  ],
   "packageRules": [
     {
       "description": "Automerge development dependencies, except majors",
@@ -37,7 +26,7 @@
       "automerge": true
     },
     {
-      "description": "Node: the image, Netlify and the types move together, to LTS majors only",
+      "description": "Node: the image and the types move together, to LTS majors only",
       "matchPackageNames": ["node", "@types/node"],
       "groupName": "node",
       "versioning": "node",

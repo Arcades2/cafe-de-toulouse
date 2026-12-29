@@ -115,7 +115,7 @@ export const auth = betterAuth({
   },
   advanced: {
     database: { generateId: "uuid" },
-    ipAddress: { ipAddressHeaders: ["x-nf-client-connection-ip"] },
+    ipAddress: { ipAddressHeaders: ["x-real-ip"] },
     backgroundTasks: { handler: runInBackground },
   },
   plugins: [

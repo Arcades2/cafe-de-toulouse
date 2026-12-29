@@ -3,13 +3,13 @@
 ## A third-party API is mocked in `src/mocks/apis.ts`, behind a flag
 
 Add one entry to `mockedApis`, keyed by the API's name: its MSW handlers and
-one `enabled` flag for all of them. `src/server.ts` calls `startMocks()` at boot, which starts
+one `enabled` flag for all of them. `src/server.ts` calls `startMocks` as it loads, which starts
 `msw/node` with the handlers of every enabled API. A request no handler
 answers reaches the network.
 
-Why: a developer works without the real service, locally and on previews; a
-flag turned off reaches the real API from a preview without deleting the
-handlers.
+Why: a developer works without the real service, locally and in
+pre-production; a flag turned off reaches the real API from there without
+deleting the handlers.
 
 ```ts
 // src/mocks/apis.ts
@@ -34,22 +34,22 @@ Check: the `noRestrictedImports` overrides in `biome.jsonc`.
 
 ## Mocks never run in production
 
-`startMocks` starts MSW only when the deploy context (`env.NETLIFY_CONTEXT`,
-`docs/conventions/platform.md`) is `deploy-preview`, `branch-deploy` or
-`dev`. Any other value, absent included, starts nothing. The compose sets
-`CONTEXT=dev`: every local run, `make build` and the e2e build included, is
-the `dev` context and mocks. Only Netlify builds production.
+`startMocks` starts MSW only when `env.APP_ENV`
+(`docs/conventions/platform.md`) is `preproduction` or `local`. Any other
+value, absent included, loads neither MSW nor `src/mocks/apis.ts`: both are
+imported dynamically, so never import them statically from the app. The
+compose sets `APP_ENV=local`: every local run and the e2e server mock.
 
-Why: fail-closed. A build that lost its context must reach the real APIs,
+Why: fail-closed. A server that lost its `APP_ENV` must reach the real APIs,
 never answer production traffic with fake data.
 
 ```ts
-if (context === undefined || !mockedContexts.includes(context)) {
+if (appEnv === undefined || !mockedAppEnvs.includes(appEnv)) {
   return;
 }
 ```
 
-Check: `src/test/mocks/start.server.test.ts`.
+Check: `src/test/mocks/start.server.test.ts` and `e2e/server.spec.ts`.
 
 ## Integration tests mock with `mockServer.use(...)`
 

@@ -7,8 +7,7 @@ export function logRequest<T extends { response: Response }>(
   request: Request,
   next: () => T | Promise<T>,
 ): Promise<T> {
-  const requestId =
-    request.headers.get("x-nf-request-id") ?? crypto.randomUUID();
+  const requestId = crypto.randomUUID();
 
   return runWithRequestContext({ requestId }, async () => {
     const startedAt = performance.now();

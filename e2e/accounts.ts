@@ -37,10 +37,12 @@ export async function signInAs(page: Page, email: string) {
 }
 
 export async function useOwnClientAddress(context: BrowserContext) {
+  await context.setExtraHTTPHeaders({ "x-real-ip": randomAddress() });
+}
+
+export function randomAddress() {
   const byte = () => Math.floor(Math.random() * 254) + 1;
-  await context.setExtraHTTPHeaders({
-    "x-nf-client-connection-ip": `10.${byte()}.${byte()}.${byte()}`,
-  });
+  return `10.${byte()}.${byte()}.${byte()}`;
 }
 
 export async function openUserMenu(page: Page, name: string) {

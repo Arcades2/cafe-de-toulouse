@@ -44,7 +44,9 @@ export const requestLoggingMiddleware = createMiddleware().server(
 
 `csrfMiddleware` (`src/middleware/csrf.ts`) rejects with 403 a request that
 is not `GET`, `HEAD` or `OPTIONS` unless it comes from the app's own origin
-(`Sec-Fetch-Site: same-origin`, else `Origin`, else `Referer`). A request
+(`Sec-Fetch-Site: same-origin`, else `Origin`, else `Referer`). That origin is
+`SITE_URL`'s, not the one of the request, which reaches the app over HTTP
+behind Caddy; without `SITE_URL`, locally, it is the request's. A request
 with none of these headers is rejected too: a server route called by
 another server (a webhook) needs its own `filter` exception. Reads stay
 open, so a link from another site still loads the page; a server function
@@ -57,6 +59,9 @@ calls with the user's cookies.
 // src/middleware/csrf.ts
 export const csrfMiddleware = createCsrfMiddleware({
   filter: ({ request }) => !safeMethods.has(request.method),
+  origin: createServerOnlyFn(
+    (origin, { request }) => origin === publicOrigin(request),
+  ),
 });
 ```
 

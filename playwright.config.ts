@@ -21,12 +21,12 @@ export default defineConfig({
     },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  // `pnpm test:e2e` builds first; this serves that production build, on the
+  // `pnpm test:e2e` builds first; this runs that production build, on the
   // e2e database. Emails go to Mailpit (SMTP_URL of the compose).
   webServer: {
-    command: `vite preview --host 0.0.0.0 --port ${port} --strictPort`,
+    command: "node .output/server/index.mjs",
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
-    env: { DB_URL: e2eDatabaseUrl },
+    env: { PORT: String(port), DB_URL: e2eDatabaseUrl },
   },
 });

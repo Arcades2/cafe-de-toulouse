@@ -47,8 +47,8 @@ export async function createErrorReporter({
 
 export const reportError = await createErrorReporter({
   dsn: env.SENTRY_DSN,
-  environment: env.NETLIFY_CONTEXT,
+  environment: env.APP_ENV,
   background: runInBackground,
 });
 
-const flushTimeoutMs = 5000; // well within the function's 60 s
+const flushTimeoutMs = 5000; // well within the 30 s a shutdown waits
