@@ -107,5 +107,8 @@
   "auth_impersonate_button": "Impersonate",
   "auth_impersonate_label": "Impersonate {name}",
   "auth_impersonation_banner": "You are acting as {name}",
-  "auth_impersonation_stop_button": "Stop impersonating"
+  "auth_impersonation_stop_button": "Stop impersonating",
+  "images_error_too_heavy": "This file is too heavy: 15 MB at most.",
+  "images_error_too_large": "This image is too large: 50 megapixels at most.",
+  "images_error_unsupported_format": "This file is not accepted: send a JPEG, PNG or WebP image."
 }

@@ -38,6 +38,8 @@ Why the code does what its names cannot say, by file.
   rejects the transaction.
 - `src/platform/env.server.ts`, the variables:
   - `DB_URL`: the Postgres connection string; the compose Postgres locally.
+  - `IMAGES_DIR`: where the images are. Required, with no default: a server that
+    was not told where must not start, and lose photos at the next deploy.
   - `RESEND_API_KEY`: picks the mailer: Resend when set, else SMTP
     (Mailpit in the compose).
   - `MAIL_FROM`: the sender, `Name <address>`; a domain verified on Resend
@@ -58,18 +60,26 @@ Why the code does what its names cannot say, by file.
   read from the working directory, `/app` in the image. `--pending` exits with
   20, so that a failure (1) is never taken for an answer. It logs through `log`,
   which blanks the values Postgres quotes in an error.
+- `scripts/commands/import-image.ts`: a refusal is an answer, shown as its
+  translated message on stderr; anything else is logged. It ends with
+  `process.exit`, since the pool's connection would hold it for 10 s.
+- `scripts/run-command.ts`: Vite loads a command from the source, as it does the
+  seed, so that running one locally needs no image. It takes the command's name
+  out of `process.argv`: the command reads its own arguments, as in the image.
 - `vite.commands.config.ts`: a build apart, since Nitro bundles one server. It
   bundles every package, since what Nitro leaves in `server/node_modules`
   varies: a build with `SENTRY_AUTH_TOKEN` bundles Sentry and leaves none there.
   It writes under `.output/server/`, from where a command would still find a
-  package forced there by `traceDeps`, such as one with a native binary.
+  package forced there by `traceDeps`: `sharp`, whose native binary cannot be
+  bundled, is one, and `ssr.external` leaves it out of the commands.
 - `Dockerfile.production.dockerignore`: lists what the build reads rather than
   what it must not: a file with a secret cannot slip in.
 - `docker-compose.yml`, `browsers`: an internal network. On `main` and
   `release/*` the image tested has the Sentry DSN in its browser code, and the
   errors of the tests must not reach Sentry.
 - `scripts/db/reset.ts` drops and recreates the local database, and
-  `make reset` replays every migration; `scripts/db/seed.ts` fills it
+  `make reset` replays every migration. It also empties `IMAGES_DIR`, whose
+  images have lost their rows; `scripts/db/seed.ts` fills the database
   (`make db-seed`). Both refuse any database but the compose one, so they
   never run in production.
 - `scripts/db/seed.ts`: the seed goes through the app's own better-auth instance, which hashes the

@@ -22,6 +22,7 @@ import { Route as PublicAuthResetPasswordRouteImport } from './routes/_public/_a
 import { Route as PublicAuthSignInRouteImport } from './routes/_public/_auth/sign-in'
 import { Route as PublicAuthSignUpRouteImport } from './routes/_public/_auth/sign-up'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ImagesImageIdChar123widthChar125DotwebpRouteImport } from './routes/images/$imageId.{$width}[.]webp'
 
 const ProtectedRoute = ProtectedRouteImport.update({
   id: '/_protected',
@@ -86,6 +87,12 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ImagesImageIdChar123widthChar125DotwebpRoute =
+  ImagesImageIdChar123widthChar125DotwebpRouteImport.update({
+    id: '/images/$imageId/{$width}.webp',
+    path: '/images/$imageId/{$width}.webp',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof PublicIndexRoute
@@ -98,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof PublicAuthSignInRoute
   '/sign-up': typeof PublicAuthSignUpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/images/$imageId/{$width}.webp': typeof ImagesImageIdChar123widthChar125DotwebpRoute
 }
 export interface FileRoutesByTo {
   '/': typeof PublicIndexRoute
@@ -110,6 +118,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof PublicAuthSignInRoute
   '/sign-up': typeof PublicAuthSignUpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/images/$imageId/{$width}.webp': typeof ImagesImageIdChar123widthChar125DotwebpRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -126,6 +135,7 @@ export interface FileRoutesById {
   '/_public/_auth/sign-in': typeof PublicAuthSignInRoute
   '/_public/_auth/sign-up': typeof PublicAuthSignUpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/images/$imageId/{$width}.webp': typeof ImagesImageIdChar123widthChar125DotwebpRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -140,6 +150,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/api/auth/$'
+    | '/images/$imageId/{$width}.webp'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -152,6 +163,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/api/auth/$'
+    | '/images/$imageId/{$width}.webp'
   id:
     | '__root__'
     | '/_protected'
@@ -167,12 +179,14 @@ export interface FileRouteTypes {
     | '/_public/_auth/sign-in'
     | '/_public/_auth/sign-up'
     | '/api/auth/$'
+    | '/images/$imageId/{$width}.webp'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   ProtectedRoute: typeof ProtectedRouteWithChildren
   PublicRoute: typeof PublicRouteWithChildren
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ImagesImageIdChar123widthChar125DotwebpRoute: typeof ImagesImageIdChar123widthChar125DotwebpRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -268,6 +282,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/images/$imageId/{$width}.webp': {
+      id: '/images/$imageId/{$width}.webp'
+      path: '/images/$imageId/{$width}.webp'
+      fullPath: '/images/$imageId/{$width}.webp'
+      preLoaderRoute: typeof ImagesImageIdChar123widthChar125DotwebpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -324,6 +345,8 @@ const rootRouteChildren: RootRouteChildren = {
   ProtectedRoute: ProtectedRouteWithChildren,
   PublicRoute: PublicRouteWithChildren,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ImagesImageIdChar123widthChar125DotwebpRoute:
+    ImagesImageIdChar123widthChar125DotwebpRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

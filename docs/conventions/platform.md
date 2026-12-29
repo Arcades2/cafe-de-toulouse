@@ -63,8 +63,11 @@ to `.output/server/node_modules` instead.
 Why: every page answered 500 when MSW was bundled without its `.wasm` file.
 
 ```ts
-nitro({ traceDeps: ["msw*", "@mswjs/*"] });
+nitro({ traceDeps: ["msw*", "@mswjs/*", "sharp"] });
 ```
+
+A command that needs such a package takes the same copy: list it in
+`ssr.external` of `vite.commands.config.ts` too.
 
 Check: the e2e tests run on this server (`docs/conventions/tests.md`).
 
@@ -98,7 +101,12 @@ Check: `scripts/checks/versions.ts` keeps its Node equal to the dev image's.
 `scripts/commands/<name>.ts` is bundled with what it imports of the app (`@/`)
 to `server/commands/<name>.mjs`. It reads `env` and writes through `log`, as the
 server does, so it needs the server's environment. It ends by itself or with
-`process.exit`, with a code other than 0 when it failed.
+`process.exit`, with a code other than 0 when it failed. What its caller asked
+for (the URLs of an imported image) goes to stdout as plain text, not to `log`,
+which `LOG_LEVEL` can silence.
+
+Locally, `pnpm command <name>` runs the same file from the source, in the app
+container.
 
 Why: an operation on the server needs only the image, with neither the repo nor
 its dev tools.
@@ -234,6 +242,24 @@ and production never runs it.
 make reset
 make db-seed
 ```
+
+## Images live in `IMAGES_DIR`, outside the container
+
+`IMAGES_DIR` is required: the directory that holds one folder per Image, writable
+by uid 1000 (`node`). Mount a directory of the server there: what is written
+inside the container is lost at the next deploy. The compose mounts a volume,
+`images-data`, which `make reset` empties; `make import-image FILE=<path>`
+fills it. On a server, mount the file to import:
+
+```sh
+docker compose run --rm --volume ./photo.jpg:/tmp/image:ro <app> \
+  node server/commands/import-image.mjs /tmp/image
+```
+
+Why: the images must outlive every version of the app (ADR 0009).
+
+Check: `e2e/images.spec.ts` for the command and the route; nothing checks the
+mount.
 
 ## Work after the response goes through `runInBackground`
 

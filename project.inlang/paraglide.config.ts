@@ -7,6 +7,9 @@ export default defineConfig({
   // The locale lives in a cookie, never in the URL; a first visit follows
   // the browser's Accept-Language.
   strategy: ["cookie", "preferredLanguage", "baseLocale"],
+  // An image has no language: without this, `Vary: Cookie` would make the
+  // browser download it again each time a cookie changes.
+  routeStrategies: [{ match: "/images/:path(.*)?", exclude: true }],
   // Physical files with their .d.ts, so tsc and Vitest read them without Vite.
   outputStructure: "message-modules",
   emitTsDeclarations: true,

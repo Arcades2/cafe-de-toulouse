@@ -1,3 +1,18 @@
 # Domain decisions
 
 Why the code does what its names cannot say, by file.
+
+- `src/domain/images/operations/store-image.server.ts`: `sharp` may only load
+  JPEG, PNG and WebP, for the whole process: its other decoders never see an
+  unknown file. The dimensions come from the header, read without the pixel
+  limit so that a file over it is told apart from an unreadable one;
+  `limitInputPixels` holds it again when decoding. `failOn: "error"` accepts
+  the harmless defects some phones write in a JPEG, which the default refuses;
+  a truncated file is still refused. Only `sharp`'s failures become "format not
+  accepted", with their reason in the log: a disk that fails stays unexpected.
+  A very tall image is narrower than its size's name, since WebP stops at
+  16,383 px. The dimensions stored are those of the original, once upright.
+- `src/domain/images/files.server.ts`: files are flushed to disk before the row
+  exists, so a power cut leaves no row without its files. The schema lets
+  through a UUID and a known width only: no path, nor `original`, reaches the
+  disk.
