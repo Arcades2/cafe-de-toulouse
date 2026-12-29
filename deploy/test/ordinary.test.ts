@@ -91,8 +91,8 @@ test("production is deployed, then updated", async (t) => {
 
       await deploy(server, commit);
 
-      const seconds = (performance.now() - startedAt) / 1000;
-      assert.ok(seconds < 30, `the deploy took ${seconds} s`); // what the app allows a connection left open
+      const deploySeconds = (performance.now() - startedAt) / 1000;
+      assert.ok(deploySeconds < 30, `the deploy took ${deploySeconds} s`); // what the app allows a connection left open
       const answers = await visits.stop();
       assert.deepEqual(
         answers.filter(({ result }) => result !== 200),
