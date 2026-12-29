@@ -81,7 +81,9 @@ once; `make test-deploy SCENARIO=busy` runs one. A scenario calls
 `createServer(name)` (`deploy/test/server.ts`): a server of its own, with its
 root directory, its Compose projects and a `main` branch. `publish()` commits to
 that branch and makes the commit's image from the production one, with one more
-migration or another command when the scenario needs a version that breaks.
+migration or another command when the scenario needs a version that breaks. Like
+on a real branch, the next versions keep that migration, until
+`removeMigration()`.
 `deploy()` runs `deploy/deploy.sh`; the site is asked through Caddy with
 `request()`.
 

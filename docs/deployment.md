@@ -54,7 +54,8 @@ The file says what each variable is. Copy it to your password manager: nothing
 else has it, and a rebuilt server needs the same values. A change takes effect at
 the next deploy, except `POSTGRES_PASSWORD`, which Postgres reads only when it
 creates its database: change it there first
-(`docker compose exec db psql -U app -c '\password'`), then deploy.
+(`docker compose exec db psql -U app -c '\password'`), then deploy. If that deploy
+fails, the previous version comes back with the old password: change it back.
 
 The first deploy, or any deploy by hand:
 
@@ -91,6 +92,7 @@ docker compose exec -T db createdb -U app app
 docker compose exec -T db pg_restore -U app -d app --exit-on-error < <file>
 docker compose run --rm --no-deps -T app node server/commands/migrate.mjs
 docker compose up --detach --wait app
+rm -f unfinished-migration  # left by a deploy that could not go back
 ```
 
 `migrate` brings an older dump up to the version that runs. To return to an older
@@ -116,9 +118,14 @@ backup holds, which is still to be tried (#38).
 
 ## Return to an older version
 
-A deploy that fails says in its last line what runs. To undo a bug found later,
-deploy the older commit of `main` by hand (above), only if no migration was applied
-since: an old version on a newer schema breaks. Otherwise fix it with a hotfix.
+A deploy that fails goes back to the previous version by itself. Its last line
+says what runs, and names the dump if there is one; the details are in
+`/srv/cafe/production/deploy.log`. When it says `Going back failed`, the site is
+down: deploy a good commit, or restore that dump.
+
+To undo a bug found later, deploy the older commit of `main` by hand (above). It is
+refused, and nothing stops, if a migration was applied since: an old version on a
+newer schema breaks. Then fix it with a hotfix.
 Restoring the dump taken before the migration is the last resort: it loses what
 was written since.
 
