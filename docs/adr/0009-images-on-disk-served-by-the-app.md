@@ -1,6 +1,6 @@
 # Images live on the server's disk, and the app serves them
 
-The café publishes photos sent by its team. Decided in "Stockage des images" (#22) and "Spec : les Fondations du Café de Toulouse" (#25).
+The café publishes photos sent by its team. Decided in "Comment recevoir, redimensionner et servir les images depuis le disque ?" (#22) and "Spec : les Fondations du Café de Toulouse" (#25).
 
 ## The decision
 
@@ -12,10 +12,9 @@ The café publishes photos sent by its team. Decided in "Stockage des images" (#
 
 ## Considered Options
 
-- **An object storage or an image service.** Rejected: one more account and bill, for a server that has the disk and a daily backup.
-- **Images in Postgres.** Rejected: every dump would carry them.
 - **Caddy reading the disk.** Rejected: the route would differ between local, tests and production.
-- **Resizing on demand.** Rejected: a visitor could make the server work, and it needs a cache to manage.
+- **HEIC.** Rejected: `sharp`'s standard binaries do not read it. Phones are expected to send a JPEG instead, to be checked with the upload screen.
+- **A library of photos shared between contents.** Left out for now: with one content per image, deleting the content can delete its image.
 
 ## Consequences
 

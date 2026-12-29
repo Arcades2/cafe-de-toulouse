@@ -13,6 +13,6 @@ Why the code does what its names cannot say, by file.
   A very tall image is narrower than its size's name, since WebP stops at
   16,383 px. The dimensions stored are those of the original, once upright.
 - `src/domain/images/files.server.ts`: files are flushed to disk before the row
-  exists, so a power cut leaves no row without its files. The schema lets
+  is inserted, so that a power cut does not leave a row with empty files. The schema lets
   through a UUID and a known width only: no path, nor `original`, reaches the
   disk.
