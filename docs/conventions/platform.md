@@ -68,6 +68,56 @@ nitro({ traceDeps: ["msw*", "@mswjs/*"] });
 
 Check: the e2e tests run on this server (`docs/conventions/tests.md`).
 
+## One image per commit, configured when it starts
+
+`Dockerfile.production` builds what production and pre-production run: the
+server, the commands and the migrations, in `/app`. `make image` builds it, and
+`make start` migrates the local database, then serves the image on
+http://localhost:3000.
+
+Never put a secret or a value of one environment in it: the image is public, and
+takes everything from its environment variables. The two exceptions are Sentry's
+public values for the browser (below). A build secret is a `--mount=type=secret`,
+never an `ARG`. A new file the build reads is added to
+`Dockerfile.production.dockerignore`.
+
+CI builds the image once, runs the e2e tests on it, and on `main` and
+`release/*` publishes that same image, once `ci` has passed, as
+`ghcr.io/arcades2/cafe-de-toulouse:<commit SHA>`. There is no `latest`.
+
+Why: what was tested is what ships, and a commit names exactly one image.
+
+```sh
+docker run --env-file production.env ghcr.io/arcades2/cafe-de-toulouse:<sha>
+```
+
+Check: `scripts/checks/versions.ts` keeps its Node equal to the dev image's.
+
+## A command of the image is a file of `scripts/commands/`
+
+`scripts/commands/<name>.ts` is bundled with what it imports of the app (`@/`)
+to `server/commands/<name>.mjs`. It reads `env` and writes through `log`, as the
+server does, so it needs the server's environment. It ends by itself or with
+`process.exit`, with a code other than 0 when it failed.
+
+Why: an operation on the server needs only the image, with neither the repo nor
+its dev tools.
+
+```sh
+docker run --env-file production.env <image> node server/commands/migrate.mjs
+```
+
+## `/health` says whether the app and its database answer
+
+`GET /health` answers 200 `ok` when Postgres answers a query within 5 s, and 503
+`unavailable` otherwise. Never add a detail to it: it is public. The reason is in
+the log (`health.database_unreachable`).
+
+Why: the deploy and the uptime monitor ask one question, and an answer that
+names a host or a version helps an attacker.
+
+Check: `e2e/health.spec.ts`.
+
 ## One database client, one `Db` and one `Tx`
 
 `db` (`@/platform/db/client.server`) is a node-postgres pool on `DB_URL`,
@@ -134,8 +184,11 @@ Change the schema, then `make db-generate`: it regenerates better-auth's
 tables and writes a SQL migration under `migrations/`. Commit it.
 `make db-migrate` applies it locally. `make reset` drops the local database
 and replays every migration. Never `drizzle-kit push`, and never run
-`make db-migrate` against a hosted database: applying them there comes with
-the production image (#29).
+`make db-migrate` against a hosted database: there, the image's `migrate`
+command applies them, every pending one in a single transaction, so a statement
+Postgres refuses in a transaction (`create index concurrently`) cannot be used.
+`migrate --pending` applies nothing and exits with 0 when none is pending, 20
+when some are, anything else when it could not tell.
 
 Once `main` has deployed a migration to production, never regenerate it:
 write a new one.
@@ -147,6 +200,8 @@ tests migrate with the same files.
 make db-generate
 make db-migrate
 ```
+
+Check: `e2e/migrate.spec.ts`, for the image's command.
 
 ## Pre-production never touches production's database
 
@@ -278,7 +333,9 @@ user typed in an error's. No tracing, no replay, no breadcrumbs, no session.
 
 Source maps are uploaded, then deleted from the build, only when
 `SENTRY_AUTH_TOKEN` is set, with `SENTRY_ORG` and `SENTRY_PROJECT`; events then
-carry their release, the commit. A refused upload fails the build.
+carry their release, the commit. A refused upload fails the build. CI gives the
+image's build the DSN, the organization and the project from the repo's Actions
+variables, and the token from its secrets, on `main` and `release/*` only.
 
 Why: one place decides what leaves for a third party. The event is sent
 through `runInBackground`, so an error never delays the response; the SDK's

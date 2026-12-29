@@ -28,6 +28,9 @@ export default defineConfig({
           autoInstrument: false,
           buildTimeInstrumentation: false,
           telemetry: false,
+          errorHandler: (error) => {
+            throw error;
+          },
         })
       : [],
   ],

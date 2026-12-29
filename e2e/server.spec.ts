@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { connect, createServer, type Socket } from "node:net";
+import { resolve } from "node:path";
 import { expect } from "@playwright/test";
 import { findEmail } from "@/test/mailpit";
 import { accountPassword, createAccount, randomAddress } from "./accounts";
@@ -57,7 +58,7 @@ test("sign-in attempts are counted per X-Real-IP", async ({ baseURL }) => {
 });
 
 test("production answers without ever loading MSW", async ({ startServer }) => {
-  const nodeOptions = ["--import", "./e2e/refuse-msw.ts"];
+  const nodeOptions = ["--import", resolve("e2e/refuse-msw.ts")];
   const production = await startServer({
     env: { APP_ENV: "production" },
     nodeOptions,

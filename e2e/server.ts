@@ -1,9 +1,9 @@
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer, type Server as NetServer } from "node:net";
 import { expect } from "@playwright/test";
 import { e2eDatabaseUrl } from "./database";
 import { test as base } from "./fixtures";
+import { serverFile, spawnInImage } from "./image";
 
 export const test = base.extend<{ startServer: StartServer }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
@@ -29,30 +29,18 @@ type ServerOptions = {
 
 async function spawnServer({ env, nodeOptions = [] }: ServerOptions) {
   const port = await freePort();
-  const server = spawn("node", [...nodeOptions, ".output/server/index.mjs"], {
-    env: {
-      // biome-ignore lint/style/noProcessEnv: the server under test runs with the compose's variables.
-      ...process.env,
-      DB_URL: e2eDatabaseUrl,
-      PORT: String(port),
-      ...env,
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const { process: server, output } = spawnInImage(
+    [...nodeOptions, serverFile],
+    { env: { DB_URL: e2eDatabaseUrl, PORT: String(port), ...env } },
+  );
   const exited = once(server, "exit").then(([code]) => code as number | null);
-  let output = "";
-  for (const stream of [server.stdout, server.stderr]) {
-    stream.on("data", (chunk: Buffer) => {
-      output += chunk.toString();
-    });
-  }
   const url = `http://localhost:${port}`;
 
   return {
     url,
     exited,
-    output: () => output,
-    listening: () => expect.poll(() => output).toContain("Listening on"),
+    output,
+    listening: () => expect.poll(output).toContain("Listening on"),
     stop: () => {
       server.kill("SIGTERM");
       return exited;

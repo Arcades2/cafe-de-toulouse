@@ -1,0 +1,27 @@
+# Production image: the built app, its commands and its migrations. Starts with
+# nothing but environment variables (docs/conventions/platform.md).
+# Same Node as the dev image (Dockerfile).
+FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS base
+
+FROM base AS build
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY . .
+# Public values frozen into the browser's bundle or used by the source maps'
+# upload. The token is mounted for this one command: no layer holds it.
+ARG SENTRY_DSN SENTRY_ENVIRONMENT SENTRY_ORG SENTRY_PROJECT SENTRY_RELEASE
+RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN pnpm build
+
+FROM base
+LABEL org.opencontainers.image.source=https://github.com/Arcades2/cafe-de-toulouse
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /app/.output ./
+COPY migrations ./migrations
+USER node
+EXPOSE 3000
+# Node runs as the container's process, so that it receives SIGTERM itself.
+CMD ["node", "server/index.mjs"]

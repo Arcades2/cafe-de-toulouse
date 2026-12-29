@@ -13,8 +13,11 @@ command runs in the `app` container through `make`.
 - `make typecheck`: TypeScript
 - `make test`: Vitest, unit and integration (on the compose Postgres and Mailpit)
 - `make test-unit`: Vitest, unit tests only, without the database
-- `make test-e2e`: Playwright on the Node server of a local production build
+- `make test-e2e`: build the production image, then run Playwright on it
+- `make test-image`: the same tests, on the image already built
 - `make build`: production build, a Node server in `.output/`
+- `make image`: build the production image, the one CI publishes
+- `make start`: run the production image on the migrated local database, on http://localhost:3000 (stop `make dev` first)
 - `make shell`: a shell in the `app` container
 - `make db-generate`: regenerate better-auth's tables and write a migration for the schema's changes
 - `make db-migrate`: apply the migrations to the local database
@@ -24,7 +27,8 @@ command runs in the `app` container through `make`.
   the host, needs `gh` logged in as admin)
 
 CI (`.github/workflows/ci.yml`) runs the same targets; its `ci` job is the
-check every protected branch requires.
+check every protected branch requires. On `main` and `release/*`, the image it
+tested is then published on GHCR, tagged with the commit's SHA.
 
 Add a dependency inside the container (`make shell`, then `pnpm add <pkg>`):
 versions are pinned exactly and must be ~3 days old (`pnpm-workspace.yaml`).
@@ -34,6 +38,8 @@ versions are pinned exactly and must be ~3 days old (`pnpm-workspace.yaml`).
 Each one fails `make lint`, unless marked otherwise.
 
 - The Playwright image equals `@playwright/test`
+  (`docs/conventions/dependencies.md`).
+- The production image runs the same Node image as the dev one
   (`docs/conventions/dependencies.md`).
 - Imports follow the layer direction, relative imports reach siblings
   only (`docs/conventions/imports.md`).

@@ -1,11 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 import { e2eDatabaseUrl } from "./e2e/database";
+import { imageDirectory, serverFile } from "./e2e/image";
 
 const port = 4173;
 
-// The tests run in the app container; the browsers run in the playwright
-// service (`make test-e2e`), which reaches this container's localhost through
-// `exposeNetwork`.
+// The tests run in a container of the production image, which holds the app in
+// `imageDirectory` and mounts this repo beside it (`make test-e2e`). The
+// browsers run in the playwright service, which reaches this container's
+// localhost through `exposeNetwork`.
 export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/global-setup.ts",
@@ -21,10 +23,10 @@ export default defineConfig({
     },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  // `pnpm test:e2e` builds first; this runs that production build, on the
-  // e2e database. Emails go to Mailpit (SMTP_URL of the compose).
+  // The image's server, started as its CMD does, on the e2e database. Emails go to Mailpit (SMTP_URL of the compose).
   webServer: {
-    command: "node .output/server/index.mjs",
+    command: `node ${serverFile}`,
+    cwd: imageDirectory,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
     env: { PORT: String(port), DB_URL: e2eDatabaseUrl },
