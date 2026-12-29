@@ -1,8 +1,15 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import * as v from "valibot";
 import { env } from "@/platform/env.server";
-import { type ImageWidth, imageFileSchema } from "./schemas";
+import { type ImageWidth, imageFileSchema, imageIdSchema } from "./schemas";
 
 export async function writeImageFiles(
   id: string,
@@ -32,8 +39,28 @@ export async function readImageFile(id: string, width: string) {
   }
 }
 
-export function imageDirectory(id: string) {
-  return join(env.IMAGES_DIR, id);
+export async function deleteImageFiles(id: string) {
+  await rm(imageDirectory(id), { recursive: true, force: true });
+}
+
+export async function hasImageFiles(id: string) {
+  const names = await readdir(env.IMAGES_DIR);
+  return names.includes(id);
+}
+
+export async function listImageDirectories({ before }: { before: Date }) {
+  const names = await readdir(env.IMAGES_DIR);
+  const ids = names.filter((name) => v.is(imageIdSchema, name));
+  const entries = await Promise.all(
+    ids.map(async (id) => ({ id, stats: await lstat(imageDirectory(id)) })),
+  );
+  return entries
+    .filter(({ stats }) => stats.isDirectory() && stats.mtime < before)
+    .map(({ id }) => id);
+}
+
+function imageDirectory(id: string) {
+  return join(env.IMAGES_DIR, v.parse(imageIdSchema, id));
 }
 
 type ImageFiles = {

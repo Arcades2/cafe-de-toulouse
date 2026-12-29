@@ -256,9 +256,20 @@ docker compose run --rm --volume ./photo.jpg:/tmp/image:ro <app> \
   node server/commands/import-image.mjs /tmp/image
 ```
 
+`node server/commands/delete-image.mjs <id>` deletes an image, its files
+included. `node server/commands/delete-orphaned-images.mjs` deletes the folders
+that failed saves left: older than 24 hours, and absent from the database. It
+prints their ids, and touches nothing else in `IMAGES_DIR`. Both exit with 1 when
+something was not deleted. Locally: `make delete-image ID=<id>` and
+`make delete-orphaned-images`. When restoring a backup, restore the database
+before running the second one: it would take the restored images for orphans.
+
+Files of an image are created or removed, never rewritten: pre-production's
+images are hard links to production's (#34).
+
 Why: the images must outlive every version of the app (ADR 0009).
 
-Check: `e2e/images.spec.ts` for the command and the route; nothing checks the
+Check: `e2e/images.spec.ts` for the commands and the route; nothing checks the
 mount.
 
 ## Work after the response goes through `runInBackground`

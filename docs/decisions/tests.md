@@ -27,3 +27,6 @@ Why the code does what its names cannot say, by file.
   of taking `tx`, since it cuts the connection it tests; it writes no row.
 - `src/test/lib/format.test.ts`: dates are at noon UTC, the same calendar day in
   every time zone the tests may run in.
+- `src/test/domain/images/operations/store-image.server.test.ts`: `sharp`'s
+  `process` counter is read before `queue`, in two calls. One call reads `queue`
+  first, and a task that starts in between is counted twice.
