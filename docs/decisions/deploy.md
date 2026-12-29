@@ -47,6 +47,10 @@ Why the code does what its names cannot say, by file.
   - The app's container is removed before a migration, and a new version that
     failed once stopped: production's app starts again at boot, even stopped, and
     must not do so on a schema that is not its own.
+  - What Docker must stop or remove is listed again until nothing is left
+    (`until_none`). `docker stop` can return before `docker ps` forgets the container,
+    and Docker answers with an error for what something else is already removing:
+    taken for failures, they would leave the site down with nothing wrong.
   - A download has 10 minutes: a connection that hangs would hold the lock, and
     every later deploy with it.
   - Accepted limit: a photo deleted on a new version that then goes back, dump

@@ -3,7 +3,7 @@ import { execFile, spawn } from "node:child_process";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { join } from "node:path";
-import { after } from "node:test";
+import { after, afterEach } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
@@ -24,6 +24,15 @@ export const preproduction = "preproduction";
 export type Server = Awaited<ReturnType<typeof createServer>>;
 
 const serverNames: Array<string> = [];
+const failedDeploys: Array<{ command: string; log: string }> = [];
+
+afterEach((t) => {
+  if ("passed" in t && !t.passed) {
+    for (const { command, log } of failedDeploys.splice(0)) {
+      process.stderr.write(`\n== deploy.log of ${command}\n${log}\n`);
+    }
+  }
+});
 
 after(async () => {
   for (const name of serverNames) {
@@ -200,7 +209,12 @@ export async function createServer(
     const finished = new Promise<{ code: number | null; output: string }>(
       (resolve, reject) => {
         deploy.on("error", reject);
-        deploy.on("close", (code) => resolve({ code, output }));
+        deploy.on("close", async (code) => {
+          if (code !== 0) {
+            await keepLog(args);
+          }
+          resolve({ code, output });
+        });
       },
     );
     return {
@@ -212,6 +226,12 @@ export async function createServer(
         deploy.stderr.destroy();
       },
     };
+  }
+
+  async function keepLog(args: Array<string>) {
+    const file = join(root, args[0] ?? "", "deploy.log");
+    const log = await readFile(file, "utf8").catch(() => "none");
+    failedDeploys.push({ command: `${name}: ${args.join(" ")}`, log });
   }
 
   function joinNetwork(...aliases: Array<string>) {
@@ -343,6 +363,20 @@ export async function runRunbook(
   await execute("bash", ["-euc", script], {
     env: { ...process.env, CAFE_ROOT: root, CAFE_NAME: name },
   });
+}
+
+export async function wrapCommand(
+  directory: string,
+  command: string,
+  script: string,
+) {
+  const file = join(directory, command);
+  await writeFile(
+    file,
+    `#!/bin/sh\nPATH="${readVariable("PATH")}"\n${script}\nexec ${command} "$@"\n`,
+    { mode: 0o755 },
+  );
+  return file;
 }
 
 export const silent = [

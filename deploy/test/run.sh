@@ -61,6 +61,16 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Before any scenario: none depends on a registry once it has begun.
+grep --no-filename --only-matching --perl-regexp '^\s+image: \K[a-z]\S+' \
+  "$repo"/deploy/{production,preproduction,caddy}/compose.yml | sort --unique |
+  while read -r image; do
+    docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image" || {
+      echo "Could not download $image, which the deploy tests need: no test was run." >&2
+      exit 1
+    }
+  done
+
 docker build --quiet --tag "$run-tests" "$repo/deploy/test" >/dev/null
 
 if [ ${#scenarios[@]} -eq 0 ]; then
