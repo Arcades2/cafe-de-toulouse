@@ -395,21 +395,22 @@ export function assertNoSecret(output: string) {
 async function removeContainersAndNetworks(name: string) {
   const mine = `name=^/?${name}-(production|preproduction|caddy|proxy)`;
   const list = ["--quiet", "--filter", mine];
-  const containers = await docker("ps", "--all", ...list);
-  if (containers) {
-    await docker("rm", "--force", "--volumes", ...containers.split("\n"));
-  }
-  const networks = await docker("network", "ls", ...list);
-  if (networks) {
-    await docker(
-      "network",
-      "disconnect",
-      "--force",
-      `${name}-proxy`,
-      run,
-    ).catch(() => undefined);
-    await docker("network", "rm", ...networks.split("\n"));
-  }
+  await removeAll(["ps", "--all", ...list], ["rm", "--force", "--volumes"]);
+  await docker(
+    ...["network", "disconnect", "--force", `${name}-proxy`, run],
+  ).catch(() => undefined);
+  await removeAll(["network", "ls", ...list], ["network", "rm"]);
+}
+
+function removeAll(list: Array<string>, remove: Array<string>) {
+  return waitFor(`docker ${remove.join(" ")}`, async () => {
+    const found = await docker(...list);
+    if (!found) {
+      return true;
+    }
+    await docker(...remove, ...found.split("\n")).catch(() => undefined);
+    return false;
+  });
 }
 
 export async function docker(...args: Array<string>) {

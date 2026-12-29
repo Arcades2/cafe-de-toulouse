@@ -35,11 +35,13 @@ cleanup() {
   trap - EXIT
   # The tests' container goes first: nothing is created after it.
   docker rm --force "$run" >/dev/null 2>&1 || true
-  # Twice, for what Docker was still creating the first time.
-  for _ in 1 2; do
+  # Again until nothing is left, for what Docker is still creating or removing.
+  for _ in {1..30}; do
     remove list_containers docker rm --force --volumes
     remove list_networks docker network rm
     remove list_volumes docker volume rm
+    [ -n "$(list_containers; list_networks; list_volumes)" ] || break
+    sleep 1
   done
   if [ -n "$(ls -A "$directory")" ]; then
     # Postgres, the app and the tests write as other users.
