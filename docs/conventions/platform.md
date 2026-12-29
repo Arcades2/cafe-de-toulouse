@@ -326,6 +326,13 @@ signed on one be trusted by the other.
 BETTER_AUTH_SECRET=…
 ```
 
+Sign-up closed, `node server/commands/create-admin.mjs <email> <name>` creates an
+admin whose address counts as verified. It asks for the password twice, in the
+terminal, and refuses an address that has an account. Never let a command take a
+password as an argument.
+
+Check: `e2e/create-admin.spec.ts`.
+
 ## Google sign-in turns on with its two variables
 
 `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, from an OAuth client of the

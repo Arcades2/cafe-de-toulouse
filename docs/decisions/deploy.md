@@ -48,3 +48,20 @@ Why the code does what its names cannot say, by file.
 - `deploy/test/server.ts`: a version is made with `docker commit`, which leaves
   no build cache behind. The image's registry is under `.invalid`, a domain that
   never exists: a missing image fails without reaching anything real.
+- `deploy/setup.sh`:
+  - The proof that the developer's key works is a login in sshd's log, not a
+    look at the file: only that covers the private key, the rights of the home
+    directory and the shell. The session the script runs in stays open.
+  - The settings of SSH are read back (`sshd -T`): another file of
+    `sshd_config.d` could win over them, and `sshd -t` would not say so.
+  - `sudo` asks the developer no password: the account has none, and one more
+    secret would protect nothing the key does not.
+  - `deploy` keeps `/bin/sh`, through which sshd runs the forced command. Its key
+    is in `/etc/ssh`, owned by root, so nothing `deploy` runs could change it.
+  - Docker comes from Docker's repository, for the versions the deploy tests run
+    on. It has no security-only updates, so it is left out of the automatic ones.
+- `deploy/server/remote.sh`: a deploy writes to a file that the client follows.
+  Were it to write to the connection, a client that leaves would kill it at its
+  next line, with the app stopped.
+- `deploy/server/cafe-nightly-dump.service`: tried again because a dump missed while
+  the server was off starts at boot, maybe before Postgres.
