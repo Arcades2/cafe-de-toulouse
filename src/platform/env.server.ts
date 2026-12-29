@@ -14,14 +14,14 @@ const logLevels = [
 
 export const env = createEnv({
   server: {
-    NETLIFY_CONTEXT: v.optional(v.string()),
+    APP_ENV: v.optional(v.string()),
     LOG_LEVEL: v.picklist(logLevels),
     DB_URL: v.pipe(v.string(), v.url()),
     RESEND_API_KEY: v.optional(v.string()),
     SMTP_URL: v.optional(v.pipe(v.string(), v.url())),
     MAIL_FROM: v.optional(v.string()),
     // Signs better-auth's cookies and tokens: 32 random bytes or more
-    // (`openssl rand -base64 32`), one per Netlify context.
+    // (`openssl rand -base64 32`), one per environment.
     BETTER_AUTH_SECRET: v.pipe(v.string(), v.minLength(32)),
     SITE_URL: v.optional(v.pipe(v.string(), v.url())),
     AUTH_SIGN_UP: v.optional(
@@ -36,7 +36,7 @@ export const env = createEnv({
     SENTRY_DSN: v.optional(v.pipe(v.string(), v.url())),
   },
   runtimeEnvStrict: {
-    NETLIFY_CONTEXT: process.env.NETLIFY_CONTEXT,
+    APP_ENV: process.env.APP_ENV,
     LOG_LEVEL: process.env.LOG_LEVEL ?? defaultLogLevel(),
     DB_URL: process.env.DB_URL,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
@@ -52,7 +52,7 @@ export const env = createEnv({
   emptyStringAsUndefined: true,
 });
 
-export const isProduction = env.NETLIFY_CONTEXT === "production";
+export const isProduction = env.APP_ENV === "production";
 
 function defaultLogLevel() {
   if (process.env.VITEST) {
