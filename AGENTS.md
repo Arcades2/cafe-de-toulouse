@@ -16,6 +16,7 @@ otherwise.
 - `make test-unit`: Vitest, unit tests only, without the database
 - `make test-e2e`: build the production image, then run Playwright on it
 - `make test-image`: the same tests, on the image already built
+- `make test-deploy`: build the production image, then deploy throwaway versions of it on this machine's Docker with `deploy/deploy.sh`
 - `make build`: production build, a Node server in `.output/`
 - `make image`: build the production image, the one CI publishes
 - `make start`: run the production image on the migrated local database, on http://localhost:3000 (stop `make dev` first)
@@ -42,6 +43,10 @@ Each one fails `make lint`, unless marked otherwise.
   (`docs/conventions/dependencies.md`).
 - The production image runs the same Node image as the dev one
   (`docs/conventions/dependencies.md`).
+- Production runs the same Postgres image as `docker-compose.yml`
+  (`docs/conventions/dependencies.md`).
+- Only Caddy publishes ports on the server; fails `make test-deploy`
+  (`docs/conventions/deploy.md`).
 - Imports follow the layer direction, relative imports reach siblings
   only (`docs/conventions/imports.md`).
 - Each `domain/` file imports only what its kind allows, and readers and
@@ -70,6 +75,7 @@ it with the code.
 - `docs/conventions/code.md`: when writing TypeScript anywhere
 - `docs/conventions/components.md`: when adding or splitting a file in `src/components/` or `src/ui/`, or styling one
 - `docs/conventions/dependencies.md`: when adding a dependency, an image or an action, or changing `renovate.json`
+- `docs/conventions/deploy.md`: when changing a file in `deploy/`, or what the server keeps
 - `docs/conventions/domain.md`: when adding or changing a file in `src/domain/`
 - `docs/conventions/emails.md`: when adding or changing a file in `src/emails/`, or sending an email
 - `docs/conventions/errors.md`: when throwing or catching an error, or showing one to the user

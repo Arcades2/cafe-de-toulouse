@@ -1,7 +1,7 @@
 # Every target wraps docker compose, so the host needs only Docker, make and
 # git, and CI calls the same targets. A target that runs project code calls
 # one package.json script; install, dev, down, shell, image and start drive pnpm,
-# compose or the production image.
+# compose or the production image; test-deploy, a script that drives Docker.
 # rulesets is the exception: it runs on the host and needs gh, logged in.
 COMPOSE = docker compose
 # CI passes through when set, so tools see they run on GitHub Actions.
@@ -11,7 +11,7 @@ RUN_DB = $(COMPOSE) run --rm -e CI app
 # The production image, with the db and mailpit services.
 RUN_IMAGE = $(COMPOSE) run --rm
 
-.PHONY: install dev down shell build image start lint format typecheck test test-unit test-e2e test-image db-generate db-migrate db-seed reset rulesets
+.PHONY: install dev down shell build image start lint format typecheck test test-unit test-e2e test-image test-deploy db-generate db-migrate db-seed reset rulesets
 
 install:
 	$(RUN) pnpm install --frozen-lockfile
@@ -64,6 +64,12 @@ test-e2e: image test-image
 test-image:
 	$(COMPOSE) up --detach --wait playwright
 	$(RUN_IMAGE) -e CI --volume "$(CURDIR):/repo" --workdir /repo production node --run test:e2e
+
+# Deploys throwaway versions of the production image with deploy/deploy.sh, on
+# this machine's Docker, under names of their own and without publishing a port.
+# `make test-deploy SCENARIO=busy` runs deploy/test/busy.test.ts alone.
+test-deploy: image
+	./deploy/test/run.sh "$$($(COMPOSE) config --images production | grep -e '-production$$')" $(SCENARIO)
 
 # Regenerates better-auth's tables, then writes a migration for whatever the
 # schema changed. Never `drizzle-kit push`.

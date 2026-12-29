@@ -18,6 +18,19 @@ const pairs: Array<Pair> = [
     right: { file: "Dockerfile.production", pattern: /^FROM node:(\S+)/m },
   },
   {
+    name: "Node",
+    left: { file: "Dockerfile", pattern: /^FROM node:(\S+)/m },
+    right: { file: "deploy/test/Dockerfile", pattern: /^FROM node:(\S+)/m },
+  },
+  {
+    name: "Postgres",
+    left: { file: "docker-compose.yml", pattern: /image: postgres:(\S+)/ },
+    right: {
+      file: "deploy/production/compose.yml",
+      pattern: /image: postgres:(\S+)/,
+    },
+  },
+  {
     name: "Playwright",
     left: {
       file: "docker-compose.yml",

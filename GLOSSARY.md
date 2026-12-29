@@ -42,6 +42,11 @@ _Avoid_: fixture (suggests static data), seed (names the fake data for local dev
 **Smart component**: a component that fetches the server data it displays itself, instead of receiving that data from its parent. The route that mounts it preloads that data.
 _Avoid_: container component
 
+## Deployment
+
+**Production**: the site its visitors use, with the café's real data. It runs a commit of `main`, on the server, behind Caddy.
+_Avoid_: prod, live
+
 ## Access
 
 **Permission**: the right to perform one action on one resource (for example, create a post). Code checks permissions, never roles.

@@ -1,0 +1,48 @@
+# Caddy on the server, in front of every environment. Only a production deploy
+# updates it. The one service that publishes ports: Docker's published ports go
+# around the server's firewall.
+services:
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    environment:
+      PRODUCTION_URL: ${PRODUCTION_URL:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # The directory rather than the file, which each deploy replaces.
+      - ./config:/etc/caddy:ro
+      - data:/data
+      - config:/config
+    networks: [proxy]
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:2019/config/",
+        ]
+      start_period: 30s
+      start_interval: 1s
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+networks:
+  proxy:
+    name: ${PROXY_NETWORK:?}
+    external: true
+
+volumes:
+  data:
+  config:

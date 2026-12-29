@@ -7,6 +7,7 @@ const sources = globSync([
   "src/**/*.{ts,tsx}",
   "e2e/**/*.ts",
   "scripts/**/*.ts",
+  "deploy/**/*.ts",
 ])
   .filter(
     (path) =>
