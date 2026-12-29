@@ -5,6 +5,9 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
 RUN corepack enable
 
+# Where the compose mounts the images' volume, which takes this owner.
+RUN install --directory --owner=node --group=node /data/images
+
 USER node
 WORKDIR /app
 

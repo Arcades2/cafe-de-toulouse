@@ -56,3 +56,8 @@ _Avoid_: group, profile
 
 **Impersonation**: an admin acting as another user through a temporary session, to see and do what that user does. Whatever is done is attributed to that user.
 _Avoid_: log in as, sudo
+
+## Content
+
+**Image**: a photo the team sent, shown on the site in three sizes made from its original, which is kept and never published. It belongs to a single content and never changes: replacing a photo creates another Image.
+_Avoid_: picture, media, file (an Image is four files); Docker image, when the context does not make it obvious

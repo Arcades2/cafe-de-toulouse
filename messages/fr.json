@@ -107,5 +107,8 @@
   "auth_impersonate_button": "Agir en tant que",
   "auth_impersonate_label": "Agir en tant que {name}",
   "auth_impersonation_banner": "Vous agissez en tant que {name}",
-  "auth_impersonation_stop_button": "Revenir à mon compte"
+  "auth_impersonation_stop_button": "Revenir à mon compte",
+  "images_error_too_heavy": "Ce fichier est trop lourd : 15 Mo au plus.",
+  "images_error_too_large": "Cette image est trop grande : 50 mégapixels au plus.",
+  "images_error_unsupported_format": "Ce fichier n'est pas accepté : envoyez une image JPEG, PNG ou WebP."
 }

@@ -20,10 +20,14 @@ Why the code does what its names cannot say, by file.
   port.
 - `deploy/caddy/Caddyfile`: `lb_try_duration` covers the app's 35 s to stop, a
   short migration and the start. Caddy retries only what never reached the app,
-  so a form is never sent twice.
+  so a form is never sent twice. `keepalive off`: under a burst, Caddy opens
+  connections it does not use at once, and Node's `server.close` waits for them
+  until the app's 30 s are over. A connection on the same machine costs nothing.
 - `deploy/production/compose.yml`: the background tasks have 30 s
   (`src/platform/shutdown-timeout.ts`), Docker kills after `stop_grace_period`,
-  which must stay above.
+  which must stay above. `IMAGES_DIR` is `/images`, a path the image does not
+  have, rather than its `/data/images`: without the mount an import fails, where
+  the photo would be lost at the next deploy.
 - `deploy/test/run.sh`: the tests run in a container, as root like the deploy on
   the server, but the containers they start are the host's: hence a directory
   mounted at the same path on both sides. Cleaning is done from the host, so it

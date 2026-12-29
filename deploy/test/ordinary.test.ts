@@ -6,7 +6,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createServer, docker, type Server } from "./server.ts";
 
 const megabyte = 1024 * 1024;
-const photo = "path.join(process.env.IMAGES_DIR, 'photo')";
+const createPhoto = `
+  const sharp = require("node:module").createRequire("/app/server/")("sharp");
+  sharp({ create: { width: 600, height: 400, channels: 3, background: "red" } })
+    .png().toFile("/tmp/photo.png");
+`;
 
 test("production is deployed, then updated", async (t) => {
   const server = await createServer("ordinary");
@@ -76,13 +80,19 @@ test("production is deployed, then updated", async (t) => {
       await server.sql(
         "create table kept (word text); insert into kept values ('espresso')",
       );
-      await server.runInApp(`fs.writeFileSync(${photo}, "a photo")`);
+      const photo = await importPhoto(server);
+      const imported = await server.request(photo);
+      assert.equal(imported.status, 200);
       const caddyBefore = await server.inspect("caddy");
-      const visits = visitUntilStopped(server);
       const commit = await server.publish();
+      await visitTogether(server);
+      const visits = visitUntilStopped(server);
+      const startedAt = performance.now();
 
       await deploy(server, commit);
 
+      const seconds = (performance.now() - startedAt) / 1000;
+      assert.ok(seconds < 30, `the deploy took ${seconds} s`); // what the app allows a connection left open
       const answers = await visits.stop();
       assert.deepEqual(
         answers.filter(({ result }) => result !== 200),
@@ -93,12 +103,9 @@ test("production is deployed, then updated", async (t) => {
         "no request waited for the app",
       );
       assert.equal(await server.sql("select word from kept"), "espresso");
-      assert.equal(
-        await server.runInApp(
-          `process.stdout.write(fs.readFileSync(${photo}))`,
-        ),
-        "a photo",
-      );
+      const kept = await server.request(photo);
+      assert.equal(kept.status, 200);
+      assert.equal(kept.text, imported.text);
       assert.deepEqual(await readdir(dumps), dumpsBefore);
       assert.equal((await server.inspect("caddy")).Id, caddyBefore.Id);
     },
@@ -186,6 +193,19 @@ async function deploy(server: Server, commit: string) {
   const { code, output } = await server.deploy("production", commit);
   assert.equal(code, 0, output);
   assert.equal(await server.deployedImage(), `${server.image}:${commit}`);
+}
+
+async function importPhoto(server: Server) {
+  await server.runInApp("--eval", createPhoto);
+  const urls = await server.runInApp(
+    "server/commands/import-image.mjs",
+    "/tmp/photo.png",
+  );
+  return new URL(urls.split("\n")[0] ?? "").pathname;
+}
+
+function visitTogether(server: Server) {
+  return Promise.all(Array.from({ length: 100 }, () => server.request("/")));
 }
 
 function visitUntilStopped(server: Server) {

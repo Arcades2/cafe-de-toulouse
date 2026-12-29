@@ -9,5 +9,11 @@
 		# A request that comes while a deploy restarts the app waits for it.
 		lb_try_duration 60s
 		lb_try_interval 250ms
+
+		# Kept connections would hold the app for 30 s when it stops: Node waits for
+		# those that carried no request yet.
+		transport http {
+			keepalive off
+		}
 	}
 }

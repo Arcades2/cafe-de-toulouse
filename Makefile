@@ -11,7 +11,7 @@ RUN_DB = $(COMPOSE) run --rm -e CI app
 # The production image, with the db and mailpit services.
 RUN_IMAGE = $(COMPOSE) run --rm
 
-.PHONY: install dev down shell build image start lint format typecheck test test-unit test-e2e test-image test-deploy db-generate db-migrate db-seed reset rulesets
+.PHONY: install dev down shell build image start lint format typecheck test test-unit test-e2e test-image test-deploy db-generate db-migrate db-seed import-image reset rulesets
 
 install:
 	$(RUN) pnpm install --frozen-lockfile
@@ -84,7 +84,13 @@ db-migrate:
 db-seed:
 	$(RUN_DB) pnpm db:seed
 
-# Drops the local database and replays every migration.
+# Imports the image FILE, from anywhere on the host, and prints its URLs.
+import-image:
+	@test -f "$(FILE)" || { echo "Usage: make import-image FILE=<path of an image>" >&2; exit 1; }
+	$(COMPOSE) run --rm --volume "$$(realpath "$(FILE)"):/tmp/image:ro" app pnpm command import-image /tmp/image
+
+# Drops the local database, replays every migration and empties the images'
+# volume.
 reset:
 	$(RUN_DB) pnpm db:reset
 

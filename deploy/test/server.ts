@@ -221,8 +221,8 @@ export async function createServer(scenario: string) {
     );
   }
 
-  function runInApp(script: string) {
-    return docker("exec", findContainer("app"), "node", "--eval", script);
+  function runInApp(...args: Array<string>) {
+    return docker("exec", findContainer("app"), "node", ...args);
   }
 }
 
