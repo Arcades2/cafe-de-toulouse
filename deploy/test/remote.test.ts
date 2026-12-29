@@ -34,7 +34,27 @@ test("a deploy asked for over SSH runs deploy.sh, and passes on what it says", a
   assert.equal(code, 1);
 });
 
+test("a release's deploy, and pre-production's removal, can be asked for", async () => {
+  const deployed = await request(`deploy preproduction ${commit}`);
+  const removed = await request("remove preproduction");
+
+  assert.match(
+    deployed.output,
+    new RegExp(`got 2 arguments: preproduction ${commit}\n`),
+  );
+  assert.match(removed.output, /got 2 arguments: remove preproduction\n/);
+});
+
 const refused = [
+  "remove",
+  "remove production",
+  "remove preproduction production",
+  "remove preproduction\n",
+  "remove preproduction; touch pwned",
+  "remove ../production",
+  `remove preproduction ${commit}`,
+  "deploy preproduction",
+  `deploy preproduction ${commit} --force`,
   "",
   "bash",
   "deploy",

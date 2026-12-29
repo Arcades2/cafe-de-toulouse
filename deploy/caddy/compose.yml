@@ -7,6 +7,7 @@ services:
     restart: unless-stopped
     environment:
       PRODUCTION_URL: ${PRODUCTION_URL:?}
+      PREPRODUCTION_URL: ${PREPRODUCTION_URL:?}
     ports:
       - "80:80"
       - "443:443"

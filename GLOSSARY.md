@@ -47,6 +47,9 @@ _Avoid_: container component
 **Production**: the site its visitors use, with the café's real data. It runs a commit of `main`, on the server, behind Caddy.
 _Avoid_: prod, live
 
+**Pre-production**: the site where a release is tried before it reaches Production, on a copy of Production's data made for that release. It runs a commit of a `release/*` branch, on the same server, behind a password the team shares. It exists only while a release is being tried, and never sends an email.
+_Avoid_: preprod, staging, test site
+
 ## Access
 
 **Permission**: the right to perform one action on one resource (for example, create a post). Code checks permissions, never roles.

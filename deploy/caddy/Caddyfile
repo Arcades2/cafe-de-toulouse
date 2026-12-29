@@ -1,8 +1,5 @@
-{$PRODUCTION_URL} {
-	# Until the café's domain points here.
-	header X-Robots-Tag noindex
-
-	reverse_proxy production-app:3000 {
+(app) {
+	reverse_proxy {args[0]}:3000 {
 		# The rate limit counts attempts by this address: never the client's word.
 		header_up X-Real-IP {remote_host}
 
@@ -16,4 +13,22 @@
 			keepalive off
 		}
 	}
+}
+
+{$PRODUCTION_URL} {
+	# Until the café's domain points here.
+	header X-Robots-Tag noindex
+
+	import app production-app
+}
+
+{$PREPRODUCTION_URL} {
+	header X-Robots-Tag noindex
+
+	# The file has one line, or none when no password is set: nobody gets in then.
+	basic_auth {
+		import preproduction-users
+	}
+
+	import app preproduction-app
 }

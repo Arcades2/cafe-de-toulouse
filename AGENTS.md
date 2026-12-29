@@ -46,7 +46,7 @@ Each one fails `make lint`, unless marked otherwise.
   (`docs/conventions/dependencies.md`).
 - The production image runs the same Node image as the dev one
   (`docs/conventions/dependencies.md`).
-- Production runs the same Postgres image as `docker-compose.yml`
+- Production and pre-production run the same Postgres image as `docker-compose.yml`
   (`docs/conventions/dependencies.md`).
 - Only Caddy publishes ports on the server; fails `make test-deploy`
   (`docs/conventions/deploy.md`).
@@ -63,14 +63,15 @@ Each one fails `make lint`, unless marked otherwise.
 - Tests never mock a module (`docs/conventions/tests.md`).
 - Code carries no comments, save tool directives and notes on a magic value;
   a ratchet on `scripts/checks/comments-baseline.json` (`docs/conventions/code.md`).
-- Pre-production (`release/*`) never touches production's database: it has its
-  own `DB_URL`; not tooled (`docs/conventions/platform.md`).
+- Pre-production (`release/*`) never writes to production's database or images:
+  `deploy/deploy.sh` gives it its own database, from a copy; fails
+  `make test-deploy` (`docs/conventions/deploy.md`).
 - Logs carry ids, never what a user typed; not tooled (`docs/conventions/logging.md`).
 
 ## The server
 
 `docs/deployment.md` is the runbook of what is done by hand on the server: first
-access, secrets, first admin, restoring a dump, rebuilding.
+access, secrets, first admin, pre-production, restoring a dump, rebuilding.
 
 ## Conventions
 

@@ -93,12 +93,11 @@ Why the code does what its names cannot say, by file.
   errors of the tests must not reach Sentry.
 - `scripts/db/reset.ts` drops and recreates the local database, and
   `make reset` replays every migration. It also empties `IMAGES_DIR`, whose
-  images have lost their rows; `scripts/db/seed.ts` fills the database
-  (`make db-seed`). Both refuse any database but the compose one, so they
-  never run in production.
-- `scripts/db/seed.ts`: the seed goes through the app's own better-auth instance, which hashes the
-  password as sign-in expects, and which only Vite can load (the `@/`
-  alias, `.tsx` email templates).
+  images have lost their rows. It refuses any database but the compose one.
+- `scripts/commands/seed.ts`: it goes through the app's own better-auth instance,
+  which hashes the password as sign-in expects. The server's database is called
+  `db` too, so the host says nothing about production: `APP_ENV` does, from a list
+  of those allowed, since an unknown value is not production elsewhere.
 - `scripts/db/strip-auth-relations.ts`: better-auth's CLI writes Drizzle 0.x
   relations (`relations()` from `drizzle-orm`), which Drizzle 1.0 no longer
   exports. Its adapter does not need them, so `make db-generate` drops them
