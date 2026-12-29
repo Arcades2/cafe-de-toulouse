@@ -160,6 +160,17 @@
       "includes": ["scripts/**"],
       "linter": { "rules": { "style": { "noProcessEnv": "off" } } }
     },
+    // The deploy tests get their run's name from run.sh, and act on one server
+    // step by step.
+    {
+      "includes": ["deploy/test/**"],
+      "linter": {
+        "rules": {
+          "performance": { "noAwaitInLoops": "off" },
+          "style": { "noProcessEnv": "off" }
+        }
+      }
+    },
     // The image's commands read `env`, as the server does.
     {
       "includes": ["scripts/commands/**"],

@@ -54,8 +54,8 @@ Check: none, held by review.
 
 Put them in one group of `packageRules`, whatever file declares them:
 
-- **node**: the image of `Dockerfile` and `Dockerfile.production`, and
-  `@types/node`. Read as Node versions, so
+- **node**: the image of `Dockerfile`, `Dockerfile.production` and
+  `deploy/test/Dockerfile`, and `@types/node`. Read as Node versions, so
   only LTS majors come up;
 - **playwright**: `@playwright/test` and the browsers' image.
 
@@ -71,7 +71,11 @@ other joins.
 }
 ```
 
-Check: `scripts/checks/versions.ts`, for Playwright and for the two Node images.
+Postgres needs no group: Renovate updates one image in every file that names it
+(`docker-compose.yml` and `deploy/production/compose.yml`) in one PR.
+
+Check: `scripts/checks/versions.ts`, for Playwright, the Node images and the two
+Postgres.
 `@types/node` is not checked.
 
 ## Setting up a repo

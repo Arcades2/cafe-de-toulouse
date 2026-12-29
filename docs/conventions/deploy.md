@@ -1,0 +1,93 @@
+# Deploy
+
+## One command deploys a commit
+
+`deploy/deploy.sh production <full commit SHA>` puts a commit of `main` in
+production. It needs bash, git and Docker, and runs as root. Never deploy with
+`docker compose up` by hand.
+
+1. Wait for the deploy under way, if any.
+2. Refuse a commit that is not on `main`.
+3. Take the commit's Compose files, download its images, check its Caddyfile and
+   ask the image whether migrations are pending.
+4. Stop the app, which gets 35 s to finish its background tasks.
+5. With migrations pending: dump the database, then migrate it.
+6. Start the new version, and wait for `/health` for 60 s at most.
+7. Update Caddy, then remove old images and dumps.
+
+It exits with 0 once deployed, 2 when it refused (nothing was done), and 1 when
+it failed: the last line names the step and says what state the app is in. A
+failure up to step 3 leaves the site as it was. After it, the site is down or on
+the new version until the next deploy: nothing returns to the previous version
+yet (#33).
+
+Why: whatever can fail without the app stopped fails before it is, and a deploy
+that no one watches ends in a state its exit code tells.
+
+```sh
+deploy/deploy.sh production 736025a…  # 40 characters
+```
+
+Check: `make test-deploy` (`docs/conventions/tests.md`).
+
+## The Compose files come from the commit, the script from the server
+
+`deploy/production/` (the app and Postgres) and `deploy/caddy/` are read from the
+commit being deployed. `deploy/deploy.sh` is not: the server runs its installed
+copy, which changes only when the server is prepared again. A change that
+needs both the script and a Compose file must work with the old script, or the
+server is prepared first. Caddy, which every environment shares, is updated by
+production alone.
+
+A value that is public and belongs to an environment goes in its
+`settings.env`; a secret goes on the server only (below). A new variable of a
+Compose file that is neither is written by `stage_files`.
+
+Why: a rollback brings back the limits and the configuration that version ran
+with, and a deploy cannot change the script that checks deploys.
+
+```env
+# deploy/production/settings.env
+PRODUCTION_URL=https://new.lecafedetoulouse.fr
+```
+
+## What the server keeps
+
+Under `/srv/cafe`, readable by root only:
+
+| Path                                   | Content                                                                     |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| `secrets/production.env`               | the environment's secrets, written by hand                                  |
+| `production/compose.yml`, `.env`       | what runs now; the `.env` holds a copy of the secrets                       |
+| `production/images/`                   | the uploaded images, `/images` in the app (`IMAGES_DIR`), owned by uid 1000 |
+| `production/dumps/`                    | `before-migration-<date>-<commit>.dump`, the last 5                         |
+| `production/history`                   | a line per successful deploy: its date and commit                           |
+| `caddy/`                               | Caddy's `compose.yml` and `config/Caddyfile`                                |
+| `repo.git/`, `staging/`, `deploy.lock` | the deploy's own                                                            |
+
+The database is the volume `cafe-production_db-data`, Caddy's certificates are
+`cafe-caddy_data`. The last 3 images deployed stay; only tags of the app's own
+repository are ever removed.
+
+`secrets/production.env` needs `BETTER_AUTH_SECRET` and `POSTGRES_PASSWORD`
+(`openssl rand -hex 32`: it goes in a URL), and takes the optional variables of
+`src/platform/env.server.ts`. `APP_ENV`, `SITE_URL`, `DB_URL`, `AUTH_SIGN_UP` and
+`IMAGES_DIR` are set by the Compose file, which wins.
+
+Why: everything a rebuilt server needs is one directory and one volume.
+
+```sh
+cd /srv/cafe/production
+docker compose logs app
+docker compose exec db psql -U app
+```
+
+## Only Caddy publishes ports
+
+Never add `ports` to a service of `deploy/` other than Caddy. The app is reached
+by its alias on the network Caddy shares, `production-app`.
+
+Why: Docker's published ports go around the firewall, and the app trusts
+`X-Real-IP`, which Caddy alone overwrites.
+
+Check: `deploy/test/ordinary.test.ts`.
