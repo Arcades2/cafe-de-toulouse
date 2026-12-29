@@ -1,6 +1,7 @@
 # Every target wraps docker compose, so the host needs only Docker, make and
 # git, and CI calls the same targets. A target that runs project code calls
-# one package.json script; install, dev, down and shell drive pnpm or compose.
+# one package.json script; install, dev, down, shell, image and start drive pnpm,
+# compose or the production image.
 # rulesets is the exception: it runs on the host and needs gh, logged in.
 COMPOSE = docker compose
 # CI passes through when set, so tools see they run on GitHub Actions.

@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { sql } from "drizzle-orm";
+import { scrubText } from "@/lib/scrub-text";
 import { db } from "@/platform/db/client.server";
 import { log } from "./logger.server";
 
@@ -37,7 +38,7 @@ function reasonOf(error: unknown) {
   if (!(cause instanceof Error)) {
     return typeof cause;
   }
-  return "code" in cause ? cause.code : cause.message;
+  return "code" in cause ? cause.code : scrubText(cause.message);
 }
 
 const timeoutMs = 5000;

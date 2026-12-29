@@ -55,7 +55,7 @@ test("a migration that fails undoes the ones applied with it", async ({
   const migrated = await runCommand("migrate", [], { env, cwd });
 
   expect(migrated.code).toBe(1);
-  expect(migrated.output).toContain("db.migration_failed");
+  expect(migrated.output).toContain("db.migrate_command_failed");
   expect(await tables(emptyDatabase)).toEqual(before);
   const pending = await runCommand("migrate", ["--pending"], { env, cwd });
   expect(pending.code).toBe(pendingExitCode);
@@ -69,6 +69,18 @@ test("migrate --pending does not mistake an unreachable database for an answer",
   });
 
   expect(code).toBe(1);
+});
+
+test("migrate runs with Sentry on", async ({ emptyDatabase }) => {
+  const { code, output } = await runCommand("migrate", ["--pending"], {
+    env: {
+      DB_URL: emptyDatabase,
+      SENTRY_DSN: "https://key@localhost:1/1",
+    },
+  });
+
+  expect(output).toContain("db.migrations_checked");
+  expect(code).toBe(pendingExitCode);
 });
 
 test("migrate refuses an option it does not know, and applies nothing", async ({

@@ -16,7 +16,7 @@ const level = env.LOG_LEVEL;
 
 Check: `noProcessEnv` in `biome.jsonc`, off only for
 `src/platform/env.server.ts`, the root `*.config.ts` files and `scripts/`,
-which run outside the app. Test infrastructure reads what the compose or
+which run outside the app, save `scripts/commands/`, which ships with it. Test infrastructure reads what the compose or
 Vitest sets (`VITEST_POOL_ID`, `MAILPIT_URL`, `SMTP_URL`) under a
 `biome-ignore`. The `.server`
 suffix makes Start refuse the module in a client bundle.

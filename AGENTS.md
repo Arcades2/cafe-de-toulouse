@@ -1,7 +1,8 @@
 # cafe-de-toulouse
 
 TanStack Start app. Docker, make and git are the only host requirements: every
-command runs in the `app` container through `make`.
+command runs in a container through `make`, the `app` one unless it says
+otherwise.
 
 ## Commands
 

@@ -59,8 +59,10 @@ Why the code does what its names cannot say, by file.
   20, so that a failure (1) is never taken for an answer. It logs through `log`,
   which blanks the values Postgres quotes in an error.
 - `vite.commands.config.ts`: a build apart, since Nitro bundles one server. It
-  writes under `.output/server/` so that a command finds the packages Nitro
-  traced into `server/node_modules` (Sentry), which `external` lists.
+  bundles every package, since what Nitro leaves in `server/node_modules`
+  varies: a build with `SENTRY_AUTH_TOKEN` bundles Sentry and leaves none there.
+  It writes under `.output/server/`, from where a command would still find a
+  package forced there by `traceDeps`, such as one with a native binary.
 - `Dockerfile.production.dockerignore`: lists what the build reads rather than
   what it must not: a file with a secret cannot slip in.
 - `docker-compose.yml`, `browsers`: an internal network. On `main` and

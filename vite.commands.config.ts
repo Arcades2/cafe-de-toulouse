@@ -7,7 +7,7 @@ const commandsDirectory = "scripts/commands";
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   publicDir: false,
-  ssr: { noExternal: true, external: ["@sentry/tanstackstart-react"] },
+  ssr: { noExternal: true },
   build: {
     ssr: true,
     outDir: ".output/server/commands",

@@ -8,7 +8,9 @@ A middleware that runs on every request (logging, CSRF, headers) lives in
 `functionMiddleware`. Order matters: `requestLoggingMiddleware` comes first,
 so everything after it, a CSRF rejection included, logs with the request id.
 
-Why: one list shows everything a request goes through.
+Why: one list shows everything a request goes through. `/health` is the one
+exception: `src/server.ts` answers it before the router
+(`docs/decisions/platform.md`).
 
 ```ts
 export const startInstance = createStart(() => ({

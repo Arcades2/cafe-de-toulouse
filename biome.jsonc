@@ -160,6 +160,11 @@
       "includes": ["scripts/**"],
       "linter": { "rules": { "style": { "noProcessEnv": "off" } } }
     },
+    // The image's commands read `env`, as the server does.
+    {
+      "includes": ["scripts/commands/**"],
+      "linter": { "rules": { "style": { "noProcessEnv": "error" } } }
+    },
     // platform/env.server is the only reader of process.env.
     {
       "includes": ["src/platform/env.server.ts"],
