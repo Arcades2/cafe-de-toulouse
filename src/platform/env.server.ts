@@ -22,7 +22,7 @@ export const env = createEnv({
     SMTP_URL: v.optional(v.pipe(v.string(), v.url())),
     MAIL_FROM: v.optional(v.string()),
     // Signs better-auth's cookies and tokens: 32 random bytes or more
-    // (`openssl rand -base64 32`), one per environment.
+    // (`openssl rand -hex 32`), one per environment.
     BETTER_AUTH_SECRET: v.pipe(v.string(), v.minLength(32)),
     SITE_URL: v.optional(v.pipe(v.string(), v.url())),
     AUTH_SIGN_UP: v.optional(
@@ -55,6 +55,11 @@ export const env = createEnv({
 });
 
 export const isProduction = env.APP_ENV === "production";
+
+export const fakeDataAppEnvs: ReadonlyArray<string> = [
+  "preproduction",
+  "local",
+];
 
 function defaultLogLevel() {
   if (process.env.VITEST) {

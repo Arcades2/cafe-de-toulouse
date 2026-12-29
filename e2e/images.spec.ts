@@ -185,7 +185,7 @@ test("delete-image takes one id, never a path", async () => {
 
   for (const { code, output } of runs) {
     expect(code).toBe(1);
-    expect(output).toContain("images.delete_command_failed");
+    expect(output).toContain("Expected one argument");
   }
 });
 

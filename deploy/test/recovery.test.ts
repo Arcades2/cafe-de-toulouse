@@ -174,7 +174,7 @@ test("a deploy that fails goes back to the previous version", async (t) => {
       assert.ok(deployed.output.includes(dump), deployed.output);
       assertNoSecret(deployed.output);
       assert.ok((await listDumps(server)).includes(dump));
-      assert.equal((await server.inspect("app")).State.Running, false);
+      assert.equal(await server.describeApp(), "");
       assert.equal(await server.sql("select count(*) from added"), "0");
     },
   );

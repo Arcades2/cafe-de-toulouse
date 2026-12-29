@@ -40,7 +40,17 @@ Why the code does what its names cannot say, by file.
     the exact label Compose puts on it: no argument or variable leads it elsewhere.
     `find` does not follow a link.
   - Pre-production does not go back to the previous release: its data is gone, and
-    that release is usually live.
+    that release is usually in production.
+  - Nothing here looks at Postgres's major version: its image does not start on a
+    volume that holds the data of another one, before anything is dumped or migrated,
+    and the deploy goes back.
+  - The app's container is removed before a migration, and a new version that
+    failed once stopped: production's app starts again at boot, even stopped, and
+    must not do so on a schema that is not its own.
+  - A download has 10 minutes: a connection that hangs would hold the lock, and
+    every later deploy with it.
+  - Accepted limit: a photo deleted on a new version that then goes back, dump
+    restored, has its row again, but not its files. Delete it again.
 - `deploy/preproduction/compose.yml`: a file apart from production's, for the two
   to change on their own.
 - `deploy/caddy/compose.yml`: the Caddyfile's directory is mounted, and Caddy
@@ -55,7 +65,9 @@ Why the code does what its names cannot say, by file.
   The users of pre-production are a file apart, which can be empty: Caddy then
   refuses everyone, where a missing variable would refuse the whole configuration,
   production's site included. The header `X-Robots-Tag` is also on the 401.
-- `deploy/production/compose.yml`: the background tasks have 30 s
+- `deploy/production/compose.yml`: `restart: always` starts the app at boot even if
+  a deploy had stopped it when the power went, which `unless-stopped` does not.
+  Pre-production keeps the latter: it is stopped by hand, to free memory. The background tasks have 30 s
   (`src/platform/shutdown-timeout.ts`), Docker kills after `stop_grace_period`,
   which must stay above. `IMAGES_DIR` is `/images`, a path the image does not
   have, rather than its `/data/images`: without the mount an import fails, where

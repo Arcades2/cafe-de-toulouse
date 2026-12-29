@@ -1,12 +1,11 @@
 import { parseArgs } from "node:util";
 import { seed } from "drizzle-seed";
 import { auth } from "@/domain/auth/instance.server";
+import { CommandRefusal, runAndExit } from "@/platform/command.server";
 import { db } from "@/platform/db/client.server";
 import { user } from "@/platform/db/schema/auth";
-import { env } from "@/platform/env.server";
-import { log } from "@/platform/logger.server";
+import { env, fakeDataAppEnvs } from "@/platform/env.server";
 
-const seededAppEnvs = ["preproduction", "local"];
 const composeDatabaseHost = "db";
 const userCount = 45;
 const admin = {
@@ -15,27 +14,24 @@ const admin = {
   password: "admin password",
 };
 
-try {
-  parseArgs();
-  const refusal = await findRefusal();
-  if (refusal) {
-    process.stderr.write(`Refused: ${refusal}\n`);
-    process.exitCode = 1;
-  } else {
+await runAndExit({
+  failureEvent: "db.seed_command_failed",
+  run: async () => {
+    parseArgs();
+    const refusal = await findRefusal();
+    if (refusal) {
+      throw new CommandRefusal(`Refused: ${refusal}`);
+    }
     await seedAccounts();
     process.stdout.write(
       `Seeded. Sign in as ${admin.email} / ${admin.password}\n`,
     );
-  }
-} catch (error) {
-  log.error("db.seed_command_failed", error);
-  process.exitCode = 1;
-}
-process.exit();
+  },
+});
 
 async function findRefusal() {
-  if (!seededAppEnvs.includes(env.APP_ENV ?? "")) {
-    return `APP_ENV must be one of: ${seededAppEnvs.join(", ")}.`;
+  if (!fakeDataAppEnvs.includes(env.APP_ENV ?? "")) {
+    return `APP_ENV must be one of: ${fakeDataAppEnvs.join(", ")}.`;
   }
   const { hostname } = new URL(env.DB_URL);
   if (hostname !== composeDatabaseHost) {

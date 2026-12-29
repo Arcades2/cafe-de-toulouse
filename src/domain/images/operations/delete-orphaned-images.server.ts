@@ -6,7 +6,7 @@ import { listImageIds } from "@/domain/images/reader.server";
 import type { Db, Tx } from "@/platform/db/database.server";
 import { log } from "@/platform/logger.server";
 
-export async function deleteOrphanedFiles(executor: Db | Tx) {
+export async function deleteOrphanedImages(executor: Db | Tx) {
   const old = await listImageDirectories({
     before: new Date(Date.now() - gracePeriodMs),
   });
@@ -17,7 +17,9 @@ export async function deleteOrphanedFiles(executor: Db | Tx) {
   await Promise.all(
     orphans.map((id) =>
       deleteImageFiles(id).catch((error: unknown) => {
-        log.error("images.orphan_deletion_failed", error, { imageId: id });
+        log.error("images.orphaned_image_deletion_failed", error, {
+          imageId: id,
+        });
         failed.push(id);
       }),
     ),

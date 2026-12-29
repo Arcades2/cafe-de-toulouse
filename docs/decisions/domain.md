@@ -21,7 +21,7 @@ Why the code does what its names cannot say, by file.
 - `src/domain/images/operations/delete-image.server.ts`: the files deleted are
   those of the id Postgres returns, in lowercase like the folder, not of the id
   received, which may be in capitals.
-- `src/domain/images/operations/delete-orphaned-files.server.ts`: folders are
+- `src/domain/images/operations/delete-orphaned-images.server.ts`: folders are
   listed before the database is read, and all of it is read before the first
   deletion: an error deletes nothing. A save inserts its row seconds after its
   folder, so 24 hours leaves a wide margin. The age is the folder's `mtime`,

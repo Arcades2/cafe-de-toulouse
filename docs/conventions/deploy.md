@@ -11,10 +11,10 @@ production, and `deploy/deploy.sh preproduction <full commit SHA>` a commit of a
 2. Refuse a commit that is not on the environment's branch.
 3. Take the commit's Compose files, download its images, check its Caddyfile and
    ask the image whether migrations are pending. Refuse a commit that does not
-   know every migration of the database.
+   know every migration of the database. A download has 10 minutes.
 4. Stop the app, which gets 35 s to finish its background tasks.
 5. With migrations pending: dump the database, then migrate it, for 10 minutes at
-   most.
+   most. The app's container is removed in between.
 6. Start the new version, and wait for `/health` for 60 s at most.
 7. Update Caddy (production only), then remove old images and dumps.
 
@@ -58,16 +58,23 @@ When going back fails too, or on a first deploy, the site stays down and the las
 line says why. The dump is never deleted by a failure, and the last line names
 it.
 
+A power cut or a SIGKILL is not a failure the script can handle. At boot, Docker
+starts production's app again (`restart: always`) as it was before the deploy, unless
+the migration had begun: the site then stays down until the next deploy.
+
 Why: a migration can commit and then fail, so only the dump is sure to be the
 database that version ran on.
 
-Check: `deploy/test/recovery.test.ts`, `deploy/test/interruption.test.ts`.
+Check: `deploy/test/recovery.test.ts`, `deploy/test/interruption.test.ts`,
+`deploy/test/major-version.test.ts`, `deploy/test/downloads.test.ts`; nothing
+restarts Docker.
 
 ## Pre-production is a copy of production, one release at a time
 
 A release is its `release/*` branch. The first deploy of a release copies
-production, between steps 3 and 4: a dump of the database, and hard links to the
-images. The next deploys of that release keep the data. Another release replaces
+production once its images are downloaded, before it looks for pending migrations:
+a dump of the database, and hard links to the images. The previous pre-production
+is gone from then on, whatever fails next. The next deploys of that release keep the data. Another release replaces
 everything with a new copy. A commit on several release branches belongs to the
 one in pre-production, else to the one with the fewest commits after it.
 
@@ -225,7 +232,7 @@ It is not tested in CI. After a change, run it twice in a throwaway Debian
 container with systemd, never on your machine: it changes users, SSH and the
 firewall.
 
-Why: the server can be rebuilt from the repo, and a run on a live server is safe.
+Why: the server can be rebuilt from the repo, and a run on a server in use is safe.
 
 | Installed on the server                                                                   | From                                      |
 | ----------------------------------------------------------------------------------------- | ----------------------------------------- |

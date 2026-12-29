@@ -12,7 +12,7 @@ test("the first deploy that fails says that there is nothing to go back to", asy
   assert.match(deployed.output, /failed at: Starting the app\./);
   assert.match(deployed.output, /there is no previous version to go back to/);
   assertNoSecret(deployed.output);
-  assert.equal((await server.inspect("app")).State.Running, false);
+  assert.equal(await server.describeApp(), "");
   assert.equal(
     await server.sql("select to_regclass('drizzle.__drizzle_migrations')"),
     "",

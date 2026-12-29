@@ -59,12 +59,12 @@ describe("storeImage", () => {
   test("shrinks a very tall image to the height WebP can hold", async () => {
     const image = await storeImage(
       new Blob([
-        await plainImage({ width: 1600, height: 20_000 }).png().toBuffer(),
+        await plainImage({ width: 160, height: 20_000 }).png().toBuffer(),
       ]),
     );
 
-    expect(image).toMatchObject({ width: 1600, height: 20_000 });
-    expect(await describeSize(image, 1600)).toEqual(["webp", 1311, 16_383]);
+    expect(image).toMatchObject({ width: 160, height: 20_000 });
+    expect(await describeSize(image, 1600)).toEqual(["webp", 131, 16_383]);
   });
 
   test("shows a sideways photo the right way up", async () => {

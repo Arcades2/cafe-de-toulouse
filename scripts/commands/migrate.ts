@@ -1,9 +1,10 @@
 import { parseArgs } from "node:util";
 import { sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { runAndExit } from "@/platform/command.server";
 import type { Db } from "@/platform/db/database.server";
 import { env } from "@/platform/env.server";
 import { log } from "@/platform/logger.server";
@@ -11,13 +12,26 @@ import { log } from "@/platform/logger.server";
 const migrationsFolder = "migrations";
 const pendingExitCode = 20; // apart from 1, a failure, and from Node's and Docker's own codes
 
-const client = new pg.Client({ connectionString: env.DB_URL });
-try {
-  const { values: options } = parseArgs({
-    options: { pending: { type: "boolean", default: false } },
-  });
-  await client.connect();
-  const db = drizzle({ client });
+await runAndExit({
+  failureEvent: "db.migrate_command_failed",
+  run: async () => {
+    const { values: options } = parseArgs({
+      options: { pending: { type: "boolean", default: false } },
+    });
+    const client = new pg.Client({ connectionString: env.DB_URL });
+    try {
+      await client.connect();
+      await migrateDatabase(drizzle({ client }), options);
+    } finally {
+      await client.end();
+    }
+  },
+});
+
+async function migrateDatabase(
+  db: NodePgDatabase,
+  options: { pending: boolean },
+) {
   const pending = await listPendingMigrations(db);
   if (options.pending) {
     log.info("db.migrations_checked", { pending });
@@ -26,11 +40,6 @@ try {
     await migrate(db, { migrationsFolder });
     log.info("db.migrations_applied", { applied: pending });
   }
-} catch (error) {
-  log.error("db.migrate_command_failed", error);
-  process.exitCode = 1;
-} finally {
-  await client.end();
 }
 
 async function listPendingMigrations(db: Db) {

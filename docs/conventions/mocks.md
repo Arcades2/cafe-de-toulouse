@@ -44,7 +44,7 @@ Why: fail-closed. A server that lost its `APP_ENV` must reach the real APIs,
 never answer production traffic with fake data.
 
 ```ts
-if (appEnv === undefined || !mockedAppEnvs.includes(appEnv)) {
+if (appEnv === undefined || !fakeDataAppEnvs.includes(appEnv)) {
   return;
 }
 ```
