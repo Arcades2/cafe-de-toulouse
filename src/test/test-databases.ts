@@ -7,7 +7,7 @@ export function workerDatabase(poolId: string | number) {
 }
 
 export function databaseUrl(database: string) {
-  const url = new URL(env.NETLIFY_DB_URL);
+  const url = new URL(env.DB_URL);
   url.pathname = `/${database}`;
   return url.toString();
 }

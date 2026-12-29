@@ -1,6 +1,7 @@
 import { TransactionRollbackError } from "drizzle-orm";
 import { test as base } from "vitest";
 import { createDatabase, type Tx } from "@/platform/db/database.server";
+import { log } from "@/platform/logger.server";
 import { databaseUrl, workerDatabase } from "./test-databases";
 
 export const test = base.extend<{ tx: Tx }>({
@@ -22,4 +23,4 @@ export const test = base.extend<{ tx: Tx }>({
 // biome-ignore lint/style/noProcessEnv: Vitest's worker slot, not configuration.
 const poolId = process.env.VITEST_POOL_ID ?? "1";
 
-const testDb = createDatabase(databaseUrl(workerDatabase(poolId)), "server");
+const testDb = createDatabase(databaseUrl(workerDatabase(poolId)), log);

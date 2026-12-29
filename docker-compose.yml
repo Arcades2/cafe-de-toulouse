@@ -14,9 +14,7 @@ services:
       # The Netlify deploy context a local run stands for: vite.config.ts
       # freezes it into the bundle, and it turns MSW on (src/mocks/).
       CONTEXT: dev
-      # The adapter's node-postgres driver, against the db service.
-      NETLIFY_DB_URL: postgres://app:app@db:5432/app
-      NETLIFY_DB_DRIVER: server
+      DB_URL: postgres://app:app@db:5432/app
       # Every email goes to Mailpit locally (http://localhost:8025).
       SMTP_URL: smtp://mailpit:1025
       MAILPIT_URL: http://mailpit:8025
@@ -28,7 +26,7 @@ services:
       mailpit:
         condition: service_healthy
 
-  # Same major as Netlify Database (Neon) in production.
+  # Same major as production.
   db:
     image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
     environment:

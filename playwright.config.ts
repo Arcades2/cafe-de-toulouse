@@ -27,6 +27,6 @@ export default defineConfig({
     command: `vite preview --host 0.0.0.0 --port ${port} --strictPort`,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
-    env: { NETLIFY_DB_URL: e2eDatabaseUrl },
+    env: { DB_URL: e2eDatabaseUrl },
   },
 });

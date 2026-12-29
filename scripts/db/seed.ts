@@ -1,6 +1,6 @@
 import { runnerImport } from "vite";
 
-const url = new URL(process.env.NETLIFY_DB_URL ?? "");
+const url = new URL(process.env.DB_URL ?? "");
 if (url.hostname !== "db") {
   throw new Error(
     `Refusing to seed a database outside compose: ${url.hostname}`,
