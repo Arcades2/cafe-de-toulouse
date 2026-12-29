@@ -19,6 +19,6 @@ The café publishes photos sent by its team. Decided in "Comment recevoir, redim
 ## Consequences
 
 - An image deleted from the site may stay in the cache of a browser that has seen it.
-- A failed save leaves a folder no row knows, for a command to clean up (#31).
+- A failed save leaves a folder no row knows, which `delete-orphaned-images` cleans up.
 - Backups and pre-production's copy must take the folder with the database.
 - A second server would need shared storage.

@@ -198,7 +198,8 @@ describe("storeImage", () => {
     );
     let mostAtOnce = 0;
     const observe = () => {
-      const { queue, process } = sharp.counters();
+      const { process } = sharp.counters();
+      const { queue } = sharp.counters();
       mostAtOnce = Math.max(mostAtOnce, queue + process);
     };
     sharp.queue.on("change", observe);

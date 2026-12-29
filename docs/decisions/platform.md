@@ -63,6 +63,12 @@ Why the code does what its names cannot say, by file.
 - `scripts/commands/import-image.ts`: a refusal is an answer, shown as its
   translated message on stderr; anything else is logged. It ends with
   `process.exit`, since the pool's connection would hold it for 10 s.
+- `scripts/commands/delete-image.ts`: a failed `afterCommit` effect is only
+  logged, so the command looks at the disk before it says the image is deleted:
+  files left behind are still served. `delete-orphaned-images` removes them
+  later.
+- `scripts/commands/delete-orphaned-images.ts`: `parseArgs` refuses any
+  argument: a mistyped option must not delete.
 - `scripts/run-command.ts`: Vite loads a command from the source, as it does the
   seed, so that running one locally needs no image. It takes the command's name
   out of `process.argv`: the command reads its own arguments, as in the image.

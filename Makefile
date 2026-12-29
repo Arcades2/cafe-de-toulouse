@@ -11,7 +11,7 @@ RUN_DB = $(COMPOSE) run --rm -e CI app
 # The production image, with the db and mailpit services.
 RUN_IMAGE = $(COMPOSE) run --rm
 
-.PHONY: install dev down shell build image start lint format typecheck test test-unit test-e2e test-image test-deploy db-generate db-migrate db-seed import-image reset rulesets
+.PHONY: install dev down shell build image start lint format typecheck test test-unit test-e2e test-image test-deploy db-generate db-migrate db-seed import-image delete-image delete-orphaned-images reset rulesets
 
 install:
 	$(RUN) pnpm install --frozen-lockfile
@@ -88,6 +88,16 @@ db-seed:
 import-image:
 	@test -f "$(FILE)" || { echo "Usage: make import-image FILE=<path of an image>" >&2; exit 1; }
 	$(COMPOSE) run --rm --volume "$$(realpath "$(FILE)"):/tmp/image:ro" app pnpm command import-image /tmp/image
+
+# Deletes the image ID, its row and its files.
+delete-image:
+	@test -n "$(ID)" || { echo "Usage: make delete-image ID=<id of an image>" >&2; exit 1; }
+	$(RUN_DB) pnpm command delete-image "$(ID)"
+
+# Deletes the image folders of more than 24 hours that the database does not
+# know, and prints their ids.
+delete-orphaned-images:
+	$(RUN_DB) pnpm command delete-orphaned-images
 
 # Drops the local database, replays every migration and empties the images'
 # volume.

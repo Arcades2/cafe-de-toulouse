@@ -24,6 +24,8 @@ otherwise.
 - `make db-generate`: regenerate better-auth's tables and write a migration for the schema's changes
 - `make db-migrate`: apply the migrations to the local database
 - `make import-image FILE=<path>`: import a JPEG, PNG or WebP into the local app and print its URLs
+- `make delete-image ID=<id>`: delete an image from the local app, its files included
+- `make delete-orphaned-images`: delete the local image folders of more than 24 hours that no image owns
 - `make reset`: drop the local database, replay every migration and delete the local images
 - `make db-seed`: fill an empty local database with an admin (`admin@example.com`, `admin password`) and made-up users
 - `make rulesets`: apply `.github/rulesets/*.json` to the GitHub repo (runs on
