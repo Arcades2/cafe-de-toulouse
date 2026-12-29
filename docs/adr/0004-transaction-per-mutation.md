@@ -2,13 +2,11 @@
 
 Amended by [ADR 0006](0006-one-file-per-operation.md): what it says of services and use cases holds for operations.
 
-Amended by [ADR 0007](0007-cdn-cache-purged-by-every-mutation.md): `runInTransaction` purges the CDN cache itself after each commit; no operation registers it.
-
 A mutation either writes everything or nothing. Each request that writes runs inside one database transaction, opened by a middleware around its handler, and every write in the domain layer goes through the transaction it is given. The data layer decision ("Couche données : accès, server functions, erreurs") let each composition open its own transaction; that made forgetting one, or reading outside it, easy and silent.
 
 ## The middleware
 
-`platform/db/transaction.server.ts` exports `runInTransaction(fn)`, which calls `db.transaction`, collects after-commit effects, and runs them through `runInBackground` (Netlify's `waitUntil`) only once the commit succeeded. On rollback they are dropped.
+`platform/db/transaction.server.ts` exports `runInTransaction(fn)`, which calls `db.transaction`, collects after-commit effects, and runs them through `runInBackground`, without delaying the response, only once the commit succeeded. On rollback they are dropped.
 
 `src/middleware/transaction.ts` exports `transactionMiddleware`, a **request** middleware built on `runInTransaction`. It puts `tx` and `afterCommit` in the context. Being a request middleware, the same one fits server functions and server route methods (`POST: { middleware: [transactionMiddleware], handler }`).
 
@@ -35,9 +33,9 @@ export const publishPostFn = createServerFn({ method: "POST" })
 
 ## Side effects and external calls
 
-- Effects outside the database (emails) go through `afterCommit(fn)`, which services, use cases and handlers receive as a parameter. `runInTransaction` runs the effects through `runInBackground` (Netlify's `waitUntil`) once the commit succeeded, and logs a failed effect as an error. A failed effect does not undo the mutation.
+- Effects outside the database (emails) go through `afterCommit(fn)`, which services, use cases and handlers receive as a parameter. `runInTransaction` runs the effects through `runInBackground` once the commit succeeded, and logs a failed effect as an error. A failed effect does not undo the mutation.
 - No external call while `tx` is open: no `fetch`, no email, no `auth.api`. A mutation that needs an external call before writing uses a server function without `transactionMiddleware` and calls `runInTransaction` after that call.
-- The transaction connection sets short `statement_timeout` and `idle_in_transaction_session_timeout` (about 10 s), so a forgotten slow call fails fast instead of hitting the 60 s Netlify Functions limit.
+- The transaction connection sets short `statement_timeout` and `idle_in_transaction_session_timeout` (about 10 s), so a forgotten slow call fails fast instead of holding a connection and its locks.
 - One user action is one request: a form never fires two mutations in a row. An action touching several features is one use case behind one server function (Conduct rule).
 
 ## Isolation
