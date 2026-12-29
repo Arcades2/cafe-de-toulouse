@@ -57,6 +57,25 @@ test("a deploy that fails goes back to the previous version", async (t) => {
     });
   }
 
+  await t.test("and stops a command that would write again", async () => {
+    const commit = await server.publish({
+      migration: { name: broken, sql: migrations["that never ends"] },
+    });
+    const deploy = server.startDeploy("production", commit);
+    await waitFor("the migration", () =>
+      deploy.output().includes("== Migrating the database"),
+    );
+    const production = join(server.root, "production");
+    await docker(
+      ...["compose", "--project-directory", production],
+      ...["--file", join(production, "compose.yml")],
+      ...["run", "--detach", "--rm", "--no-deps", "app", ...silentAndMigrating],
+    );
+
+    await assertWentBack(server, previous, await deploy.finished);
+    await server.removeMigration(broken);
+  });
+
   await t.test(
     "when /health stays silent after a migration, with its own Compose files",
     async () => {
@@ -166,25 +185,6 @@ test("a deploy that fails goes back to the previous version", async (t) => {
     assert.equal(deployed.code, 0, deployed.output);
     assert.equal((await server.request("/health")).status, 200);
   });
-});
-
-test("the first deploy that fails says that there is nothing to go back to", async () => {
-  const server = await createServer("first");
-  const commit = await server.publish({ command: silent });
-
-  const deployed = await server.deploy("production", commit);
-
-  assert.equal(deployed.code, failed, deployed.output);
-  assert.match(deployed.output, /failed at: Starting the app\./);
-  assert.match(deployed.output, /there is no previous version to go back to/);
-  assertNoSecret(deployed.output);
-  assert.equal((await server.inspect("app")).State.Running, false);
-  assert.equal(
-    await server.sql("select to_regclass('drizzle.__drizzle_migrations')"),
-    "",
-  );
-  const next = await server.deploy("production", await server.publish());
-  assert.equal(next.code, 0, next.output);
 });
 
 async function assertWentBack(

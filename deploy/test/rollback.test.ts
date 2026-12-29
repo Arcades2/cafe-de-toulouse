@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createServer, silent, waitFor } from "./server.ts";
 
@@ -44,21 +47,31 @@ test("an old commit is deployed again unless the database is newer", async (t) =
   });
 
   await t.test(
-    "a deploy killed after its migration leaves a database the previous version is not started on",
+    "when a deploy was killed while migrating, the previous version is not started on what it left",
     async () => {
       const name = "20300102000000_killed";
+      const file = "deploy/production/compose.override.yml";
+      await writeFile(join(server.origin, file), "services: {}\n");
       const killed = server.startDeploy(
         "production",
         await server.publish({
           command: silent,
-          migration: { name, sql: "create table killed (id int);" },
+          migration: {
+            name,
+            sql: "create table killed (id int);\n--> statement-breakpoint\ncommit;\n--> statement-breakpoint\nselect pg_sleep(10);\n--> statement-breakpoint\nselect * from missing_table;",
+          },
         }),
       );
-      await waitFor("the start", () =>
-        killed.output().includes("== Starting the app"),
+      await waitFor(
+        "the migration",
+        async () =>
+          (await server.sql("select to_regclass('killed') is not null")) ===
+          "t",
       );
       killed.kill("SIGKILL");
       await killed.finished;
+      await rm(join(server.origin, file));
+      await server.removeMigration(name);
 
       const { code, output } = await server.deploy(
         "production",
@@ -66,10 +79,17 @@ test("an old commit is deployed again unless the database is newer", async (t) =
       );
 
       assert.equal(code, 1, output);
-      assert.match(output, new RegExp(`does not know \\(${name}\\)`));
+      assert.match(
+        output,
+        /an earlier deploy did not finish migrating the database\. The one from before it is in \S+\.dump/,
+      );
       assert.equal((await server.inspect("app")).State.Running, false);
       const next = await server.deploy("production", await server.publish());
       assert.equal(next.code, 0, next.output);
+      assert.equal(
+        existsSync(join(server.root, "production/compose.override.yml")),
+        false,
+      );
     },
   );
 });

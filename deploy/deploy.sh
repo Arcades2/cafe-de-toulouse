@@ -33,8 +33,9 @@ main() {
   healthy="$data/healthy"
   secrets="$root/secrets/$environment.env"
   log=/dev/null
-  child=""
   dump=""
+  unfinished_migration="$data/unfinished-migration"
+  earlier_dump=""
   interruption=""
   must_go_back=false
   is_new_version_started=false
@@ -51,11 +52,12 @@ main() {
 
   step "Preparing $commit for $environment"
   [ -r "$secrets" ] || fail "$secrets is missing"
-  docker network inspect "$name-proxy" >/dev/null 2>&1 ||
-    docker network create "$name-proxy" >/dev/null
   mkdir -p "$data/dumps"
   log="$data/deploy.log"
   : >"$log"
+  [ ! -f "$unfinished_migration" ] || earlier_dump=$(<"$unfinished_migration")
+  docker network inspect "$name-proxy" >/dev/null 2>&1 ||
+    docker network create "$name-proxy" >>"$log" 2>&1
   # The app's user in the image, `node`.
   install -d -m 755 -o 1000 -g 1000 "$data/images"
   stage_files
@@ -83,7 +85,7 @@ main() {
   step "Stopping the app"
   must_go_back=true
   compose "$staging/$environment" stop app
-  replace_files "$healthy" "$staging/$environment"
+  install_files "$staging/$environment"
   compose "$data" up --detach --wait db
 
   if [ "$pending" -eq "$pending_exit_code" ]; then
@@ -91,6 +93,7 @@ main() {
     dump_database
 
     step "Migrating the database"
+    [ -n "$earlier_dump" ] || echo "$dump" >"$unfinished_migration"
     is_migration_started=true
     migrate "$data"
   fi
@@ -144,7 +147,7 @@ end_failed_deploy() {
   ignore_signals
   set +e
   # A signal can come while a command writes to the log.
-  exec >&"$output" 2>&"$errors"
+  exec 1>&"$output" 2>&"$errors"
   local failed_step="$step$interruption"
   stop_child
   if $must_go_back; then
@@ -158,10 +161,9 @@ end_failed_deploy() {
   exit 1
 }
 
-# Runs with errexit off: each command says what its failure means. The previous
-# version only starts on a database it knows.
+# Runs with errexit off: each command says what its failure means.
 go_back() {
-  local previous="" unknown
+  local previous=""
   [ ! -d "$healthy" ] || previous=$(deployed_commit "$healthy")
   app_state="The app may be stopped or unhealthy."
 
@@ -172,13 +174,14 @@ go_back() {
 
   if [ -n "$previous" ]; then
     step "Taking back the files of $previous"
-    replace_files "$staging/$environment" "$healthy" || return 1
+    install_files "$healthy" || return 1
   fi
 
   if $is_migration_started; then
     step "Restoring the database"
     compose "$data" up --detach --wait db || return 1
     restore_dump || return 1
+    [ -n "$earlier_dump" ] || rm -f "$unfinished_migration"
   fi
 
   if [ -z "$previous" ]; then
@@ -186,15 +189,11 @@ go_back() {
     return 0
   fi
 
-  step "Checking that $previous knows the database"
-  compose "$data" up --detach --wait db || return 1
-  unknown=$(unknown_migrations "$data") || return 1
-  if [ -n "$unknown" ]; then
-    app_state="The app is stopped: the database has migrations that $previous does not know (${unknown//$'\n'/, })."
+  step "Starting $previous again"
+  if [ -n "$earlier_dump" ]; then
+    app_state="The app is stopped: an earlier deploy did not finish migrating the database. The one from before it is in $earlier_dump."
     return 1
   fi
-
-  step "Starting $previous again"
   app_state="The previous version is not healthy."
   compose "$data" up --detach --wait --wait-timeout "$health_timeout" app ||
     return 1
@@ -240,13 +239,14 @@ restore_dump() {
 
 record_success() {
   ignore_signals
+  must_go_back=false
+  app_state="The new version is running."
   rm -rf "$healthy.new"
   cp -R "$staging/$environment" "$healthy.new"
   echo "$(date --utc +%Y-%m-%dT%H:%M:%SZ) $commit" >>"$data/history"
   rm -rf "$healthy"
   mv "$healthy.new" "$healthy"
-  must_go_back=false
-  app_state="The new version is running."
+  rm -f "$unfinished_migration"
   catch_signals
 }
 
@@ -303,15 +303,16 @@ deployed_commit() {
   sed -n 's/^APP_IMAGE=.*://p' "$1/.env" | tail --lines 1
 }
 
-# replace_files <outgoing version's files> <incoming version's files>
-replace_files() {
-  local file
-  if [ -d "$1" ]; then
-    while read -r file; do
-      rm -rf "${data:?}/$file" || return 1
-    done < <(find "$1" -mindepth 1 -maxdepth 1 -printf '%f\n')
-  fi
-  cp -R "$2/." "$data/"
+# Puts a version's files in place of the version's before, whose names are in
+# `files`: the environment's directory holds more than them.
+install_files() {
+  local file outgoing=""
+  [ ! -f "$data/files" ] || outgoing=$(<"$data/files")
+  find "$1" -mindepth 1 -maxdepth 1 -printf '%f\n' >"$data/files" || return 1
+  while read -r file; do
+    [ -z "$file" ] || rm -rf "${data:?}/$file" || return 1
+  done <<<"$outgoing"
+  cp -R "$1/." "$data/"
 }
 
 # compose <directory> <arguments>...: the directory is named after its project.
@@ -331,17 +332,17 @@ compose() {
 interruptible() {
   local status=0
   setsid "$@" <&0 &
-  child=$!
-  wait "$child" || status=$?
-  child=""
+  wait "$!" || status=$?
   return "$status"
 }
 
 stop_child() {
+  local child
+  child=$(jobs -pr)
   [ -n "$child" ] || return 0
   kill -TERM "$child" 2>/dev/null
   for _ in {1..50}; do
-    kill -0 "$child" 2>/dev/null || return 0
+    [ -n "$(jobs -pr)" ] || return 0
     sleep 0.1
   done
   kill -KILL -- "-$child" "$child" 2>/dev/null
@@ -395,7 +396,7 @@ prune_images() {
   done
   for tag in $(docker image ls --format '{{.Tag}}' "$image"); do
     if [[ "$tag" =~ ^[0-9a-f]{40}$ ]] && ! grep --quiet --line-regexp "$tag" <<<"$kept"; then
-      docker image rm "$image:$tag" >/dev/null || echo "Could not remove $image:$tag" >&2
+      docker image rm "$image:$tag" >>"$log" 2>&1 || echo "Could not remove $image:$tag" >&2
     fi
   done
 }

@@ -46,10 +46,14 @@ failure:
 2. puts back the files of the previous version;
 3. restores the dump if the migration had started, whatever its exit code: what
    visitors wrote since is lost;
-4. starts the previous version, unless the database has a migration it does not
-   know, and waits for `/health`.
+4. starts the previous version and waits for `/health`.
 
-When going back fails too, or on a first deploy, the app stays down and the last
+A deploy that was killed while migrating, or whose dump could not be restored,
+leaves `production/unfinished-migration`, the path of that dump. Until a deploy
+succeeds, a failure then leaves the app stopped: only the developer can tell
+whether to restore that dump. Remove the file after restoring it by hand.
+
+When going back fails too, or on a first deploy, the site stays down and the last
 line says why. The dump is never deleted by a failure, and the last line names
 it.
 
@@ -101,6 +105,8 @@ Under `/srv/cafe`, readable by root only:
 | `production/dumps/`                    | `before-migration-<date>-<commit>.dump`, the last 5                         |
 | `production/history`                   | a line per successful deploy: its date and commit                           |
 | `production/healthy/`                  | the files of the last healthy version, its secrets included                 |
+| `production/files`                     | the names of the files a deploy replaces: `compose.yml`, `.env`…            |
+| `production/unfinished-migration`      | only after a migration neither finished nor undone: the dump from before it |
 | `production/deploy.log`                | the details of the last deploy                                              |
 | `caddy/`                               | Caddy's `compose.yml` and `config/Caddyfile`                                |
 | `repo.git/`, `staging/`, `deploy.lock` | the deploy's own                                                            |
