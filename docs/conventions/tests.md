@@ -1,12 +1,13 @@
 # Tests
 
-## E2E tests drive a local production build
+## E2E tests drive the production image
 
-`make test-e2e` builds the app for production, starts the Node server it
-built (`.output/server/index.mjs`) and runs `e2e/*.spec.ts` against it. Never point them at the
-dev server or at a deployed site. One spec per critical journey.
+`make test-e2e` builds the production image, starts its server and runs
+`e2e/*.spec.ts` against it; `make test-image` does it on the image already
+built. Never point them at the dev server or at a deployed site. One spec per
+critical journey.
 
-Why: this server is what ships, and the dev server differs from it (on-demand
+Why: this image is what ships, and the dev server differs from it (on-demand
 compilation, dev-only code paths). It runs with the compose's `APP_ENV=local`.
 
 ```ts
@@ -19,8 +20,10 @@ test("the home page renders", async ({ page }) => {
 });
 ```
 
-The test runner runs in the `app` container; the browsers run in the
-`playwright` service, which reaches the app through `exposeNetwork`. The build
+The test runner runs in a container of the image, with the repo mounted in
+`/repo` and the image's app untouched in `/app`; the browsers run in the
+`playwright` service, which reaches the app through `exposeNetwork` and has no
+access to the internet. The server
 runs on its own database, `app_e2e`, which `e2e/global-setup.ts` recreates
 and migrates once per run, and sends its emails to Mailpit. Tests never reset
 it: each one creates its data with unique values (`uniqueAddress()`) and looks
@@ -30,7 +33,8 @@ rate limit counts each test apart.
 
 A test about the server itself (its environment, its shutdown) starts another
 one with the `startServer` fixture of `e2e/server.ts`, with its own variables,
-and calls it with `fetch`.
+and calls it with `fetch`. A test about a command of the image runs it with
+`runCommand` (`e2e/image.ts`).
 
 A test that needs a signed-in user creates one with `createAccount()` (a
 verified user with a password, written to `app_e2e` by the factories of

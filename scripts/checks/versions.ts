@@ -13,6 +13,11 @@ type Pair = {
 
 const pairs: Array<Pair> = [
   {
+    name: "Node",
+    left: { file: "Dockerfile", pattern: /^FROM node:(\S+)/m },
+    right: { file: "Dockerfile.production", pattern: /^FROM node:(\S+)/m },
+  },
+  {
     name: "Playwright",
     left: {
       file: "docker-compose.yml",

@@ -1,0 +1,19 @@
+# Only what the build reads: a file added to the repo stays out of the build
+# until it is listed here.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!vite.config.ts
+!vite.commands.config.ts
+!messages
+!migrations
+!project.inlang
+!public
+!scripts/commands
+!src
+project.inlang/cache
+src/paraglide
+src/test
+**/.env*

@@ -10,7 +10,7 @@ services:
     ports:
       - "3000:3000"
     command: pnpm dev
-    environment:
+    environment: &app-environment
       # Read at startup. Turns MSW on (src/mocks/); only `production` is
       # production.
       APP_ENV: local
@@ -20,11 +20,24 @@ services:
       MAILPIT_URL: http://mailpit:8025
       # Local only: each environment sets its own secret.
       BETTER_AUTH_SECRET: local-secret-never-used-outside-compose
-    depends_on:
+    depends_on: &app-services
       db:
         condition: service_healthy
       mailpit:
         condition: service_healthy
+
+  # The image that ships, with the local services and `APP_ENV=local`. Built by
+  # `make image`; publishes no port by itself (`make start` does). The e2e tests
+  # run inside it (`make test-e2e`), so what they drive is the image's own files
+  # and Node.
+  production:
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+    profiles: [production]
+    environment: *app-environment
+    depends_on: *app-services
+    networks: [default, browsers]
 
   # Same major as production.
   db:
@@ -55,8 +68,10 @@ services:
       timeout: 5s
       retries: 15
 
-  # Browsers for the e2e tests. The test runner stays in `app` and connects
-  # to this server (playwright.config.ts). Same version as @playwright/test.
+  # Browsers for the e2e tests. The test runner stays in `production` and
+  # connects to this server (playwright.config.ts). Same version as
+  # @playwright/test. Its network has no way out: an image built with a Sentry
+  # DSN reports nothing from the tests.
   playwright:
     image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
     profiles: [e2e]
@@ -64,6 +79,7 @@ services:
     user: "1000"
     init: true
     ipc: host
+    networks: [browsers]
     volumes:
       - .:/app
     working_dir: /app
@@ -73,6 +89,10 @@ services:
       interval: 1s
       timeout: 5s
       retries: 30
+
+networks:
+  browsers:
+    internal: true
 
 volumes:
   db-data:

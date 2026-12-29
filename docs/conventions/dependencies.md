@@ -54,7 +54,8 @@ Check: none, held by review.
 
 Put them in one group of `packageRules`, whatever file declares them:
 
-- **node**: the `Dockerfile` image and `@types/node`. Read as Node versions, so
+- **node**: the image of `Dockerfile` and `Dockerfile.production`, and
+  `@types/node`. Read as Node versions, so
   only LTS majors come up;
 - **playwright**: `@playwright/test` and the browsers' image.
 
@@ -70,8 +71,8 @@ other joins.
 }
 ```
 
-Check: `scripts/checks/versions.ts`, for Playwright. `@types/node` is not
-checked.
+Check: `scripts/checks/versions.ts`, for Playwright and for the two Node images.
+`@types/node` is not checked.
 
 ## Setting up a repo
 

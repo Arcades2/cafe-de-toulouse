@@ -1,16 +1,19 @@
 # The only quality gate. Branch rulesets require the `ci` job, which passes
 # only when every other job passed. Jobs call the same make targets as a
-# developer does locally.
+# developer does locally. On `main` and `release/*`, the image the e2e tests ran
+# on is then published for the deploy, once `ci` has passed.
 name: ci
 
 on:
   pull_request:
     branches: [dev, main, "release/**", "epic/**"]
   push:
-    branches: [dev, main]
+    branches: [dev, main, "release/**"]
 
+# A pull request's new commit cancels the run of the previous one. Each pushed
+# commit has its own group: its run is never cancelled, nor its image lost.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -20,6 +23,9 @@ env:
   # Names the image the app service builds (`ci-app`), so the cached build
   # below is the one compose runs.
   COMPOSE_PROJECT_NAME: ci
+  # The Sentry environment frozen into the image; empty when none is deployed.
+  # The same branches are named by `if` in `publish`.
+  IMAGE_ENVIRONMENT: ${{ github.ref == 'refs/heads/main' && 'production' || startsWith(github.ref, 'refs/heads/release/') && 'preproduction' || '' }}
 
 jobs:
   lint:
@@ -56,7 +62,36 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: make test-e2e
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          SENTRY_AUTH_TOKEN: ${{ env.IMAGE_ENVIRONMENT && secrets.SENTRY_AUTH_TOKEN }}
+        with:
+          context: .
+          file: Dockerfile.production
+          tags: ${{ env.COMPOSE_PROJECT_NAME }}-production
+          load: true
+          build-args: |
+            SENTRY_DSN=${{ env.IMAGE_ENVIRONMENT && vars.SENTRY_DSN }}
+            SENTRY_ENVIRONMENT=${{ env.IMAGE_ENVIRONMENT }}
+            SENTRY_ORG=${{ env.IMAGE_ENVIRONMENT && vars.SENTRY_ORG }}
+            SENTRY_PROJECT=${{ env.IMAGE_ENVIRONMENT && vars.SENTRY_PROJECT }}
+            SENTRY_RELEASE=${{ env.IMAGE_ENVIRONMENT && github.sha }}
+          secret-envs: |
+            sentry_auth_token=SENTRY_AUTH_TOKEN
+          cache-from: type=gha,scope=production
+          cache-to: type=gha,scope=production,mode=max
+      - run: make test-image
+      - if: env.IMAGE_ENVIRONMENT != ''
+        run: docker save --output "$RUNNER_TEMP/image.tar" "$COMPOSE_PROJECT_NAME-production"
+      - if: env.IMAGE_ENVIRONMENT != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar
+          compression-level: 1
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
 
   ci:
     if: always()
@@ -70,3 +105,26 @@ jobs:
           for result in $RESULTS; do
             [ "$result" = success ] || exit 1
           done
+
+  # Pushes the very image the e2e tests ran on, tagged with its commit. It runs
+  # no code of the repo, and only it can write packages.
+  publish:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
+    needs: [ci]
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    env:
+      IMAGE: ghcr.io/arcades2/cafe-de-toulouse:${{ github.sha }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}
+      - run: docker load --input "$RUNNER_TEMP/image.tar"
+      - run: docker tag "$COMPOSE_PROJECT_NAME-production" "$IMAGE"
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+      - run: docker push "$IMAGE"
