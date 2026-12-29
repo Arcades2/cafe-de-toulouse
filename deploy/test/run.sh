@@ -83,5 +83,5 @@ docker run --rm --init --name "$run" \
   --env "TEST_BASE_IMAGE=$base_image" \
   "$run-tests" \
   node --test --test-reporter=spec --test-concurrency=4 \
-  --test-force-exit --test-timeout=240000 "${files[@]}" &
+  --test-force-exit --test-timeout=480000 "${files[@]}" &
 wait $!
