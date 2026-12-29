@@ -7,6 +7,7 @@ services:
     # editor on the host.
     volumes:
       - .:/app
+      - images-data:/data/images
     ports:
       - "3000:3000"
     command: pnpm dev
@@ -20,6 +21,8 @@ services:
       MAILPIT_URL: http://mailpit:8025
       # Local only: each environment sets its own secret.
       BETTER_AUTH_SECRET: local-secret-never-used-outside-compose
+      # The images-data volume, emptied by `make reset`.
+      IMAGES_DIR: /data/images
     depends_on: &app-services
       db:
         condition: service_healthy
@@ -36,6 +39,8 @@ services:
       dockerfile: Dockerfile.production
     profiles: [production]
     environment: *app-environment
+    volumes:
+      - images-data:/data/images
     depends_on: *app-services
     networks: [default, browsers]
 
@@ -96,3 +101,4 @@ networks:
 
 volumes:
   db-data:
+  images-data:

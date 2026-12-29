@@ -4,7 +4,7 @@
 
 - A reader (`reader.server.ts`) imports no `domain/` file.
 - An operation (`operations/<operation>.server.ts`) imports readers, other operations and
-  schemas, of any Feature; never `server-fns.ts`, `queries.ts` or
+  schemas, of any Feature, and its own Feature's `files.server.ts`; never `server-fns.ts`, `queries.ts` or
   `mutations.ts`.
 - `server-fns.ts` imports its own Feature's operations (as
   `./operations/<operation>.server`), any reader and `middleware/`, never another
@@ -78,6 +78,10 @@ afterCommit(async () => {
 - `server-fns.ts`: the server functions, and the types of what they return;
 - `queries.ts`: `<feature>Queries`, the key prefix and every `queryOptions`;
 - `mutations.ts`: `<feature>Mutations`, every `mutationOptions`.
+
+A Feature that keeps files on disk has one more, `files.server.ts`: every
+read and write of them (`domain/images/`). The route that serves them imports
+it.
 
 Components import `queries.ts`, `mutations.ts`, and types or constants from
 the others. A query that crosses Features lives with its main entity
@@ -240,6 +244,24 @@ const comment = await writeComment(
 
 An operation that calls another turns its own input into the other's with
 that one's schema, as here.
+
+## A content saves its Image in two steps
+
+`storeImage(file)`, which takes no `tx`, refuses the file or writes its sizes;
+`createImage(tx, stored)` then inserts the row, in the transaction of the
+content that references it. The first runs before the transaction opens. Show
+the image with `ResponsiveImage` (`src/components/`), and never build its URL
+by hand: `imagePath` does.
+
+Why: resizing takes up to seconds, too long for an open transaction, and a
+transaction that fails must leave no row (ADR 0009).
+
+```ts
+const stored = await storeImage(file);
+await runInTransaction((tx) => createImage(tx, stored));
+```
+
+Check: `src/test/domain/images/` and `e2e/images.spec.ts`.
 
 ## A server function calls one operation that writes
 

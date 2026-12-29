@@ -21,6 +21,8 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /app/.output ./
 COPY migrations ./migrations
+# Where the compose mounts the images' volume, which takes this owner.
+RUN install --directory --owner=node --group=node /data/images
 USER node
 EXPOSE 3000
 # Node runs as the container's process, so that it receives SIGTERM itself.

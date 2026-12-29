@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { e2eDatabaseUrl } from "./e2e/database";
 import { imageDirectory, serverFile } from "./e2e/image";
+import { e2eImagesDirectory } from "./e2e/imported-images";
 
 const port = 4173;
 
@@ -29,6 +30,10 @@ export default defineConfig({
     cwd: imageDirectory,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
-    env: { PORT: String(port), DB_URL: e2eDatabaseUrl },
+    env: {
+      PORT: String(port),
+      DB_URL: e2eDatabaseUrl,
+      IMAGES_DIR: e2eImagesDirectory,
+    },
   },
 });
