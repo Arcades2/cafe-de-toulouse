@@ -44,18 +44,15 @@ if (!isProduction) {
 
 ## One database client, one `Db` and one `Tx`
 
-`db` (`@/platform/db/client.server`) is built on `drizzle-orm/netlify-db`
-everywhere: Neon in production, node-postgres against the compose Postgres
-when `NETLIFY_DB_DRIVER=server` (local, tests). `@netlify/database` stays a
-dependency even though no code imports it: Netlify provisions the database
-only when it finds that package, and sets `NETLIFY_DB_URL` (never
-`NETLIFY_DB_DRIVER`). Type executors as `Db` or `Tx` from
+`db` (`@/platform/db/client.server`) is a node-postgres pool on `DB_URL`,
+through `drizzle-orm/node-postgres`: the same driver locally, in tests and in
+production, on any Postgres. Type executors as `Db` or `Tx` from
 `@/platform/db/database.server`, never as a driver's own type. The pool lives
 at module level and is never closed.
 
-Why: one type whatever the driver, so code checked locally compiles the same
-for production; closing the pool would break every later request of a warm
-function instance.
+Why: what runs locally is what runs in production, and code that only knows
+`Db` and `Tx` takes a pool or a transaction alike; closing the pool would
+break every later request.
 
 ```ts
 import type { Db, Tx } from "@/platform/db/database.server";
@@ -108,21 +105,16 @@ export const post = snakeCase.table("post", {
 ## Schema changes ship as committed migrations
 
 Change the schema, then `make db-generate`: it regenerates better-auth's
-tables and writes a SQL migration under `netlify/database/migrations/`. Commit
-it. `make db-migrate` applies it locally; Netlify applies it before
-publishing a deploy, and a failed migration blocks the publish. `make reset`
-drops the local database and replays every migration. Never
-`drizzle-kit push`, and never `migrate` against the hosted database.
+tables and writes a SQL migration under `migrations/`. Commit it.
+`make db-migrate` applies it locally. `make reset` drops the local database
+and replays every migration. Never `drizzle-kit push`, and never run
+`make db-migrate` against a hosted database.
 
-Regenerating a migration replaces a file a deploy preview may already have
-applied: each branch's previews keep their own database, and Netlify refuses
-to deploy once an applied migration is gone (`migration "…_core" has been
-removed after being applied`). Delete that branch's database (next section),
-or deploy from a new branch. Once `main` has deployed a migration to production,
-never regenerate it: write a new one.
+Once `main` has deployed a migration to production, never regenerate it:
+write a new one.
 
-Why: production, pre-production and every deploy preview run exactly the SQL that was
-reviewed, and integration tests migrate with the same files.
+Why: production and pre-production run exactly the SQL that was reviewed, and
+integration tests migrate with the same files.
 
 ```sh
 make db-generate
@@ -136,8 +128,8 @@ Netlify gives every Git branch it deploys its own database branch, copied from
 production's on its first deploy, and applies the migrations there. All the
 deploys of a Git branch share it: pre-production and the deploy preview of the
 pull request from `release/*` into `main` run on the same one. Only a
-production deploy reaches production's database. Never put a connection string
-in the site's environment variables: it would bypass this.
+production deploy reaches production's database. Never give pre-production
+production's `DB_URL`: it would bypass this.
 
 Why: a release's migrations are tried on a copy before the merge, so one that
 fails or destroys rows does it there.

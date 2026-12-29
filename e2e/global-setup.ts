@@ -20,7 +20,7 @@ export default async function globalSetup() {
   const pool = new pg.Pool({ connectionString: e2eDatabaseUrl });
   try {
     await migrate(drizzle({ client: pool }), {
-      migrationsFolder: "netlify/database/migrations",
+      migrationsFolder: "migrations",
     });
   } finally {
     await pool.end();

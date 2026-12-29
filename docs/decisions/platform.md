@@ -18,22 +18,16 @@ Why the code does what its names cannot say, by file.
   comes from `@netlify/cache`: the one of `@netlify/functions` is deprecated.
   The purge does nothing outside a Netlify deploy, where it would throw for
   want of a site and a token.
-- `src/platform/db/client.server.ts`: the pool lives as long as the function
-  instance and is never closed: a warm instance reuses its connections. A
-  script that loads it (the seed) ends with `process.exit`.
-- `src/platform/db/database.server.ts`: one adapter everywhere: Neon over
-  HTTP for queries and over WebSocket for transactions in production
-  (`serverless`), node-postgres against the compose Postgres locally and in
-  tests (`server`).
-  `callableNeon`: `drizzle-orm` 1.0.0-rc.6 calls the Neon client as a plain
-  function, which `@neondatabase/serverless` 1.x refuses, so every call goes
-  to its `query`. Drop it once `database.server.test.ts` passes without it.
+- `src/platform/db/client.server.ts`: the pool lives as long as the process
+  and is never closed: requests reuse its connections. A script that loads it
+  (the seed) ends with `process.exit`.
+- `src/platform/db/database.server.ts`: the pool's `error` event is a
+  connection lost while idle (Postgres restarted). Without a listener Node
+  ends the process. The pool drops that connection and opens another one for
+  the next query, so it is a `warn`. Inside a transaction, Drizzle listens and
+  rejects the transaction.
 - `src/platform/env.server.ts`, the variables:
-  - `NETLIFY_DB_URL`: set by Netlify Database in production; the compose
-    Postgres locally.
-  - `NETLIFY_DB_DRIVER`: `server` switches the adapter to node-postgres,
-    required against a plain Postgres. Netlify leaves it unset: Neon's
-    serverless driver.
+  - `DB_URL`: the Postgres connection string; the compose Postgres locally.
   - `RESEND_API_KEY`: picks the mailer: Resend when set (Netlify), else SMTP
     (Mailpit in the compose).
   - `MAIL_FROM`: the sender, `Name <address>`; a domain verified on Resend

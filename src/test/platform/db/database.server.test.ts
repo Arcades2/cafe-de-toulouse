@@ -1,48 +1,37 @@
-import { eq } from "drizzle-orm";
-import { HttpResponse, http } from "msw";
-import { describe, expect, test } from "vitest";
-import { createDatabase } from "@/platform/db/database.server";
-import { user } from "@/platform/db/schema/auth";
-import { mockServer } from "@/test/mock-server";
+import { sql } from "drizzle-orm";
+import { describe, expect, test, vi } from "vitest";
+import { createDatabase, type Db } from "@/platform/db/database.server";
+import { captureLog } from "@/test/capture-log";
+import { databaseUrl } from "@/test/test-databases";
 
 describe("createDatabase", () => {
-  test("the serverless driver sends a query to Neon over HTTP and maps its rows", async () => {
-    mockServer.use(
-      http.post(neonQueryUrl, async ({ request }) => {
-        const { params } = (await request.json()) as { params: Array<unknown> };
-        return HttpResponse.json({
-          command: "SELECT",
-          rowCount: 1,
-          fields: [
-            { name: "name", dataTypeID: textOid },
-            { name: "email_verified", dataTypeID: booleanOid },
-            { name: "email", dataTypeID: textOid },
-          ],
-          rows: [["Ada Lovelace", "t", params[0]]],
-        });
-      }),
-    );
-    const db = createDatabase(
-      `postgresql://user:password@ep-test.${neonHost}/app`,
-      "serverless",
-    );
+  test("survives the loss of an idle connection, logs it and opens another one", async () => {
+    const { log, lines } = captureLog();
+    const db = createDatabase(databaseUrl("postgres"), log);
+    const pid = await connectionPid(db);
 
-    const rows = await db
-      .select({
-        name: user.name,
-        emailVerified: user.emailVerified,
-        email: user.email,
-      })
-      .from(user)
-      .where(eq(user.email, "ada@example.com"));
+    await terminateConnection(pid);
 
-    expect(rows).toEqual([
-      { name: "Ada Lovelace", emailVerified: true, email: "ada@example.com" },
-    ]);
+    await vi.waitFor(() => expect(lines).toEqual([connectionLost]));
+    expect(await connectionPid(db)).not.toBe(pid);
   });
 });
 
-const neonHost = "example.com";
-const neonQueryUrl = `https://api.${neonHost}/sql`;
-const textOid = 25; // Postgres' type id of text
-const booleanOid = 16; // Postgres' type id of boolean
+const adminShutdown = "57P01";
+const connectionLost = expect.objectContaining({
+  level: "warn",
+  event: "db.connection_lost",
+  code: adminShutdown,
+});
+
+async function connectionPid(db: Db) {
+  const [row] = await db
+    .select({ pid: sql<number>`pid` })
+    .from(sql`pg_backend_pid() as pid`);
+  return row?.pid;
+}
+
+async function terminateConnection(pid: number | undefined) {
+  const db = createDatabase(databaseUrl("postgres"), captureLog().log);
+  await db.execute(sql`select pg_terminate_backend(${pid})`);
+}

@@ -31,8 +31,8 @@ export default defineConfig({
     paraglideVitePlugin({ project: "./project.inlang" }),
     tailwindcss(),
     tanstackStart(),
-    // Locally the app uses the compose Postgres (NETLIFY_DB_URL), not the
-    // plugin's PGlite emulator.
+    // Locally the app uses the compose Postgres (DB_URL), not the plugin's
+    // PGlite emulator.
     netlify({ dev: { database: { enabled: false } } }),
     viteReact(),
     process.env.SENTRY_AUTH_TOKEN
