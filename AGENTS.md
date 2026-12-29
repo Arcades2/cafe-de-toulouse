@@ -48,8 +48,8 @@ Each one fails `make lint`, unless marked otherwise.
 - Tests never mock a module (`docs/conventions/tests.md`).
 - Code carries no comments, save tool directives and notes on a magic value;
   a ratchet on `scripts/checks/comments-baseline.json` (`docs/conventions/code.md`).
-- Pre-production (`release/*`) never touches production's database; held by
-  Netlify, not tooled (`docs/conventions/platform.md`).
+- Pre-production (`release/*`) never touches production's database: it has its
+  own `DB_URL`; not tooled (`docs/conventions/platform.md`).
 - Logs carry ids, never what a user typed; not tooled (`docs/conventions/logging.md`).
 
 ## Conventions

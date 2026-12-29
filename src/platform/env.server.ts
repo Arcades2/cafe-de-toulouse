@@ -16,11 +16,7 @@ export const env = createEnv({
   server: {
     NETLIFY_CONTEXT: v.optional(v.string()),
     LOG_LEVEL: v.picklist(logLevels),
-    NETLIFY_DB_URL: v.pipe(v.string(), v.url()),
-    NETLIFY_DB_DRIVER: v.optional(
-      v.picklist(["server", "serverless"]),
-      "serverless",
-    ),
+    DB_URL: v.pipe(v.string(), v.url()),
     RESEND_API_KEY: v.optional(v.string()),
     SMTP_URL: v.optional(v.pipe(v.string(), v.url())),
     MAIL_FROM: v.optional(v.string()),
@@ -42,8 +38,7 @@ export const env = createEnv({
   runtimeEnvStrict: {
     NETLIFY_CONTEXT: process.env.NETLIFY_CONTEXT,
     LOG_LEVEL: process.env.LOG_LEVEL ?? defaultLogLevel(),
-    NETLIFY_DB_URL: process.env.NETLIFY_DB_URL,
-    NETLIFY_DB_DRIVER: process.env.NETLIFY_DB_DRIVER,
+    DB_URL: process.env.DB_URL,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     SMTP_URL: process.env.SMTP_URL,
     MAIL_FROM: process.env.MAIL_FROM,

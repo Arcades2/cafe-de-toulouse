@@ -13,7 +13,7 @@ export async function setup(project: TestProject) {
   const pool = new pg.Pool({ connectionString: databaseUrl(templateDatabase) });
   try {
     await migrate(drizzle({ client: pool }), {
-      migrationsFolder: "netlify/database/migrations",
+      migrationsFolder: "migrations",
     });
   } finally {
     await pool.end();
