@@ -47,9 +47,7 @@ reader, operation and `middleware/` overrides of `biome.jsonc`.
 ## Effects outside the database wait for the commit
 
 An operation or a handler that sends an email or calls any outside system
-takes `afterCommit` and registers the effect there. The CDN cache is not one of
-them: `runInTransaction` purges it after every commit
-(`docs/conventions/cache.md`).
+takes `afterCommit` and registers the effect there.
 Nothing outside the database runs while `tx` is open: no `fetch`, no email,
 no `auth.api`.
 

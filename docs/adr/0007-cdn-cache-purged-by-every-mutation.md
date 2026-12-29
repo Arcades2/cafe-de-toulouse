@@ -1,5 +1,7 @@
 # Public pages are cached by the CDN, and every mutation purges them all
 
+Status: superseded by [ADR 0008](0008-always-on-server-and-fresh-data.md).
+
 On a credit-based Netlify plan the database bills the time it is awake, and one isolated visit keeps it awake for at least 5 minutes. When the credits run out, every site of the team is paused. The reference case is a showcase site: two public pages, edited now and then from a back office. Decided in "Grilling : ISR (cache CDN) des pages publiques et purge après mutation" (#64).
 
 A public page, and the server functions it reads, opt in to Netlify's CDN cache. A visit the CDN serves runs no function, so it does not wake the database. Every committed mutation purges everything cached.
