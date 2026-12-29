@@ -83,5 +83,18 @@ Why the code does what its names cannot say, by file.
 - `deploy/server/remote.sh`: a deploy writes to a file that the client follows.
   Were it to write to the connection, a client that leaves would kill it at its
   next line, with the app stopped.
+- `deploy/github.sh`:
+  - What ssh and the server write on stderr is kept in files and explained, never
+    quoted: ssh resolves a host name to an address GitHub does not mask, and `sudo`
+    can name the server. `remote.sh` sends all of a deploy's output to stdout.
+  - `HostKeyAlias` ties the expected key to a fixed name, so the address is in no
+    file and in no comparison.
+  - A lost connection fails the job although the deploy goes on: nobody knows how
+    it ended.
+- `.github/workflows/ci.yml`:
+  - `deployment: false`: GitHub would record the commit of a skipped deploy as
+    deployed, and for `redeploy.yml` the last commit of `main` instead of the old one.
+  - Removing pre-production is a job apart, so another deploy can run in between.
+    One release at a time makes that harmless.
 - `deploy/server/cafe-nightly-dump.service`: tried again because a dump missed while
   the server was off starts at boot, maybe before Postgres.

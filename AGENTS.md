@@ -33,7 +33,8 @@ otherwise.
 
 CI (`.github/workflows/ci.yml`) runs the same targets; its `ci` job is the
 check every protected branch requires. On `main` and `release/*`, the image it
-tested is then published on GHCR, tagged with the commit's SHA.
+tested is then published on GHCR, tagged with the commit's SHA, and deployed
+(`docs/conventions/deploy.md`). `redeploy.yml` puts an old commit of `main` back.
 
 Add a dependency inside the container (`make shell`, then `pnpm add <pkg>`):
 versions are pinned exactly and must be ~3 days old (`pnpm-workspace.yaml`).
@@ -71,7 +72,7 @@ Each one fails `make lint`, unless marked otherwise.
 ## The server
 
 `docs/deployment.md` is the runbook of what is done by hand on the server: first
-access, secrets, first admin, pre-production, restoring a dump, rebuilding.
+access, secrets, GitHub, first admin, pre-production, restoring a dump, rebuilding.
 
 ## Conventions
 
@@ -84,7 +85,7 @@ it with the code.
 - `docs/conventions/code.md`: when writing TypeScript anywhere
 - `docs/conventions/components.md`: when adding or splitting a file in `src/components/` or `src/ui/`, or styling one
 - `docs/conventions/dependencies.md`: when adding a dependency, an image or an action, or changing `renovate.json`
-- `docs/conventions/deploy.md`: when changing a file in `deploy/`, or what the server keeps
+- `docs/conventions/deploy.md`: when changing a file in `deploy/`, a workflow that deploys, or what the server keeps
 - `docs/conventions/domain.md`: when adding or changing a file in `src/domain/`
 - `docs/conventions/emails.md`: when adding or changing a file in `src/emails/`, or sending an email
 - `docs/conventions/errors.md`: when throwing or catching an error, or showing one to the user

@@ -89,6 +89,9 @@ on a real branch, the next versions keep that migration, until
 `preproduction`. Scenarios run together, so no name may start with another's: some
 look for their containers by prefix.
 
+`github.test.ts` needs no server of that kind: it runs `deploy/github.sh` against an
+SSH server in the tests' own container, with the real `remote.sh`.
+
 Whatever a run creates carries the run's name, `cafe-test-deploy-<id>`, and
 `deploy/test/run.sh` removes it, also after a failure or Ctrl-C. Never create
 anything under another name, publish a port, or name an image a registry could

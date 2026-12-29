@@ -65,6 +65,49 @@ The first deploy, or any deploy by hand:
 sudo /usr/local/lib/cafe/deploy.sh production <full commit SHA of main>
 ```
 
+## GitHub
+
+Until this is done, the `deploy` jobs are skipped and CI stays green. In the
+repo's Settings, **in this order**:
+
+1. **Environments** > New environment, named `server`:
+   - Deployment branches and tags: **Selected branches and tags**, then two rules of
+     type Branch, `main` and `release/*`;
+   - untick **Allow administrators to bypass configured protection rules**;
+   - no required reviewer and no wait timer: a deploy would wait for them.
+2. In that Environment, three **Environment secrets**, never repository ones, which
+   every branch could read:
+
+   | Secret            | Value                                                                   |
+   | ----------------- | ----------------------------------------------------------------------- |
+   | `DEPLOY_HOST`     | the server's IP address, alone                                          |
+   | `DEPLOY_HOST_KEY` | the line of `/etc/ssh/ssh_host_ed25519_key.pub`, read on the server     |
+   | `DEPLOY_SSH_KEY`  | the whole file `<deploy key>`, made at the first access, without `.pub` |
+
+   Read the host key in the session you already trust, not with `ssh-keyscan`. Then
+   delete `<deploy key>` from your machine and keep its `.pub`, which `setup.sh` takes
+   again. To replace the key, run `setup.sh` with a new one, then change the secret.
+3. Once `ci` has published a first image, from `main` or a release, make the package
+   public: your profile > **Packages** > `cafe-de-toulouse` > Package settings > Change
+   visibility. GitHub creates it private, and the server downloads it without an
+   account.
+4. After the first merge into `main`, deploy that commit by hand (above).
+   Pre-production needs production first.
+5. **Secrets and variables** > Actions > Variables > New repository variable:
+   `DEPLOY_ENABLED`, value `true`. It must be the repo's, not the Environment's. From
+   then on each push on `main` and `release/*` is deployed. Any other value stops that.
+6. In your own GitHub settings, **Notifications** > Actions: email, for failed
+   workflows only. The email goes to whoever pushed or merged.
+
+Never create `DEPLOY_ENABLED` before the Environment: the first job would create it
+itself, open to every branch. Delete and create it again if that happened.
+
+When a deploy fails, its last lines say why. Run it again with **Re-run failed
+jobs**. A warning `Not deployed` on a green run means a newer commit took its place.
+If only `remove-preproduction` failed, production is deployed: run that job again,
+unless another release is already in pre-production, which it would remove.
+After a warning on the merge of a release, remove pre-production by hand (below).
+
 ## First admin
 
 Public sign-up is closed. Once production runs:
@@ -160,8 +203,8 @@ backup holds, which is still to be tried (#38).
 3. Copy the latest dump and `/srv/cafe/production/images/` from the old server or
    its backup, keeping owners and dates (`rsync -a`, as root).
 4. Restore the dump. Do not run `delete-orphaned-images` before.
-5. Check the site: sign in, look at a photo. In GitHub, change the server's address
-   and host key.
+5. Check the site: sign in, look at a photo. In GitHub, change `DEPLOY_HOST`,
+   `DEPLOY_HOST_KEY`, and `DEPLOY_SSH_KEY` if the key is new.
 
 ## Return to an older version
 
@@ -170,7 +213,9 @@ says what runs, and names the dump if there is one; the details are in
 `/srv/cafe/production/deploy.log`. When it says `Going back failed`, the site is
 down: deploy a good commit, or restore that dump.
 
-To undo a bug found later, deploy the older commit of `main` by hand (above). It is
+To undo a bug found later, deploy the older commit of `main`: in GitHub, Actions >
+**redeploy** > Run workflow, on `main`, with the full SHA of a commit that `ci`
+deployed from `main`. The next merge into `main` deploys the newer code again. It is
 refused, and nothing stops, if a migration was applied since: an old version on a
 newer schema breaks. Then fix it with a hotfix.
 Restoring the dump taken before the migration is the last resort: it loses what
